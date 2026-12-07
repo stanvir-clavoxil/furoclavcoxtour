@@ -96,12 +96,14 @@ I will then:
 
 ### 7. Import the employee master list
 1. Admin portal → **Employee Master** → **Download template**.
-2. Fill in the columns `DSM/PSO Code`, `Full Name`, `Designation` (DSM or PSO) and `Region Name`. Leave `Size` empty.
+2. Fill in the columns `DSM/PSO Code`, `Full Name`, `Designation` (PSO, DSM or RH; the same code may exist once per designation) and `Region Name`. Leave `Size` empty.
    *Tip:* format the Code column as **Text** so leading zeros (e.g. `00123`) are kept.
 3. Click **Upload Excel** and choose the file. A preview shows new, updated and invalid rows. Nothing is saved yet.
 4. Fix any listed errors in Excel and upload again. When the preview is clean, click **Confirm import**.
 
 ### 8. Generate verification PINs
+> **Role-scoped codes.** An employee is identified by *designation + code* (for example PSO 47 and RH 47 are two different people). On the public form people tap PSO / DSM / RH first, then type their code.
+> **Optional easy PIN.** In the PIN window you can tick *Use each person’s own code as their PIN*. That is convenient but weak: anyone who knows a colleague’s code (and role) can open that colleague’s record. The attempt limit (5 wrong PINs = 15-minute lock) still applies.
 1. **Employee Master → Generate PINs → Generate & download**.
 2. The PIN file downloads **only once**. The database keeps only an unreadable (hashed) copy. Send each employee their own PIN privately, for example through the regional manager.
 3. Store the PIN file safely and delete it when the campaign ends.

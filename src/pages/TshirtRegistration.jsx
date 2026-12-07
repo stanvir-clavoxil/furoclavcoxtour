@@ -5,7 +5,7 @@ import AssetImage from '../components/AssetImage';
 import BackendNotice from '../components/BackendNotice';
 import SizeSelector from '../components/SizeSelector';
 import { Alert, Modal, PageHeader, Spinner, StatusAlert } from '../components/Ui';
-import { isBackendConfigured } from '../config';
+import { ROLES, isBackendConfigured } from '../config';
 import { isValidCode, lookupEmployee, normalizeCode } from '../services/employeeService';
 import { submitSize } from '../services/submissionService';
 import { useSettings } from '../utils/useSettings';
@@ -17,6 +17,7 @@ export default function TshirtRegistration() {
   const s = useSettings();
   const [zoom, setZoom] = useState(false);
   const [step, setStep] = useState(0);
+  const [role, setRole] = useState(null);     // 'PSO' | 'DSM' | 'RH' — codes are unique per role
   const [code, setCode] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,17 +32,18 @@ export default function TshirtRegistration() {
   const regBlocked = s.source === 'database' && s.registration_status && s.registration_status !== 'open' ? s.registration_status : null;
 
   const restart = () => {
-    setStep(0); setEmp(null); setSize(null); setStatus(null); setResult(null); setUpdating(false); setPin('');
+    setStep(0); setEmp(null); setSize(null); setStatus(null); setResult(null); setUpdating(false); setPin(''); setRole(null);
   };
 
   const onFind = async (e) => {
     e.preventDefault();
     setStatus(null);
+    if (!role) { setStatus('role_required'); return; }
     const c = normalizeCode(code);
     if (!c || !isValidCode(c)) { setStatus('invalid_code'); return; }
     if (pinMode && !pin.trim()) { setStatus('pin_required'); return; }
     setBusy(true);
-    const r = await lookupEmployee(c, pinMode ? pin.trim() : null);
+    const r = await lookupEmployee(role, c, pinMode ? pin.trim() : null);
     setBusy(false);
     if (r.status !== 'ok') { setStatus(r.status); return; }
     setEmp(r);
@@ -50,7 +52,7 @@ export default function TshirtRegistration() {
 
   const onSubmit = async () => {
     setBusy(true);
-    const r = await submitSize({ code: emp.employee.employee_code, pin: pinMode ? pin.trim() : null, size });
+    const r = await submitSize({ role, code: emp.employee.employee_code, pin: pinMode ? pin.trim() : null, size });
     setBusy(false);
     setConfirmOpen(false);
     if (r.status === 'ok' || r.status === 'updated') {
@@ -110,18 +112,32 @@ export default function TshirtRegistration() {
 
               {step === 0 && (
                 <form onSubmit={onFind} className="card p-5 sm:p-6 space-y-4" noValidate>
+                  <fieldset>
+                    <legend className="label">1. I am a…</legend>
+                    <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Your role" data-testid="role-group">
+                      {ROLES.map((r) => (
+                        <button key={r.id} type="button" role="radio" aria-checked={role === r.id} data-testid={`role-${r.id}`}
+                                onClick={() => { setRole(r.id); if (status === 'role_required' || status === 'invalid_role') setStatus(null); }}
+                                className={`min-h-[64px] rounded-2xl border-2 px-2 py-3 text-center font-display text-2xl font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-turq/40
+                                  ${role === r.id ? 'border-ocean bg-ocean text-white shadow-md' : 'border-ocean/20 bg-white text-ocean hover:border-sea hover:bg-sky'}`}>
+                          {r.label}
+                          <span className={`block text-[10px] font-semibold leading-tight tracking-normal ${role === r.id ? 'text-white/85' : 'text-ink/55'}`}>{r.hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
                   <div>
-                    <label htmlFor="emp-code" className="label">DSM/PSO Code</label>
+                    <label htmlFor="emp-code" className="label">2. Your code</label>
                     <input id="emp-code" className="input font-mono text-lg tracking-wide" value={code} onChange={(e) => setCode(e.target.value)}
                            autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="text" maxLength={40}
-                           placeholder="e.g. 00123" data-testid="code-input" aria-describedby="code-help" />
+                           placeholder="e.g. G20 or 47" data-testid="code-input" aria-describedby="code-help" />
                     <p id="code-help" className="mt-1 text-xs text-ink/60">Type exactly as issued, including any leading zeros and capital/small letters.</p>
                   </div>
                   {pinMode && (
                     <div>
-                      <label htmlFor="emp-pin" className="label flex items-center gap-1.5"><KeyRound className="h-4 w-4 text-sea" aria-hidden="true" /> Verification PIN</label>
-                      <input id="emp-pin" className="input font-mono text-lg tracking-[0.3em]" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                             type="password" inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" data-testid="pin-input" aria-describedby="pin-help" />
+                      <label htmlFor="emp-pin" className="label flex items-center gap-1.5"><KeyRound className="h-4 w-4 text-sea" aria-hidden="true" /> 3. Verification PIN</label>
+                      <input id="emp-pin" className="input font-mono text-lg tracking-widest" value={pin} onChange={(e) => setPin(e.target.value.replace(/[^A-Za-z0-9._/-]/g, '').slice(0, 32))}
+                             type="password" inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="one-time-code" placeholder="••••••" data-testid="pin-input" aria-describedby="pin-help" />
                       <p id="pin-help" className="mt-1 text-xs text-ink/60">The PIN was shared with you by your regional admin. It keeps your information private.</p>
                     </div>
                   )}

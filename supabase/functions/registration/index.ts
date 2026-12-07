@@ -4,12 +4,13 @@
 // PIN lock-outs work per device, validates input, and never returns raw
 // database errors. The service-role key stays on the server.
 //
-// POST { action: 'lookup', code, pin? }
-// POST { action: 'submit', code, pin?, size }
+// POST { action: 'lookup', role, code, pin? }      role = PSO | DSM | RH (codes are unique per role)
+// POST { action: 'submit', role, code, pin?, size }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { clientIp, corsHeaders, json, str } from '../_shared/cors.ts';
 
 const SIZES = new Set(['S', 'M', 'L', 'XL', 'XXL', 'XXXL']);
+const ROLES = new Set(['PSO', 'DSM', 'RH']);
 
 Deno.serve(async (req: Request) => {
   const cors = corsHeaders(req);
@@ -24,10 +25,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = str(body.action, 10);
+  const role = str(body.role, 8)?.toUpperCase() ?? null;
   const code = str(body.code, 64);
-  const pin = str(body.pin, 16);
+  const pin = str(body.pin, 32);
   const size = str(body.size, 8)?.toUpperCase() ?? null;
 
+  if (!role || !ROLES.has(role)) return json({ status: 'invalid_role' }, 200, cors);
   if (!code) return json({ status: 'invalid_code' }, 200, cors);
   if (action !== 'lookup' && action !== 'submit') return json({ status: 'bad_request' }, 400, cors);
   if (action === 'submit' && !size) return json({ status: 'size_required' }, 200, cors);
@@ -41,8 +44,8 @@ Deno.serve(async (req: Request) => {
 
   const ip = clientIp(req);
   const { data, error } = action === 'lookup'
-    ? await supabase.rpc('lookup_employee', { p_code: code, p_pin: pin, p_client_ip: ip })
-    : await supabase.rpc('submit_tshirt_size', { p_code: code, p_size: size, p_pin: pin, p_client_ip: ip });
+    ? await supabase.rpc('lookup_employee', { p_role: role, p_code: code, p_pin: pin, p_client_ip: ip })
+    : await supabase.rpc('submit_tshirt_size', { p_role: role, p_code: code, p_size: size, p_pin: pin, p_client_ip: ip });
 
   if (error) {
     console.error('registration rpc error', error.code, error.message);

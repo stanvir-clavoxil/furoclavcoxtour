@@ -15,7 +15,7 @@ $P -d $DB -f tests/10_rls_api_tests.sql 2>&1 | grep -E "PASS|ERROR|FAIL|assert" 
 # ---- concurrency: 20 simultaneous (per-code limit is 20 per 10 min) submissions for the same employee ----
 $P -d $DB -c "truncate public.rate_limits" >/dev/null
 $P -d $DB -c "truncate public.rate_limits" >/dev/null
-seq 1 20 | xargs -P 20 -I{} $P -d $DB -At -c "set role anon; select set_config('request.jwt.claims','{\"role\":\"anon\"}',false); select set_config('request.headers','{\"x-forwarded-for\":\"10.1.1.{}\"}',false); select public.submit_tshirt_size('RACE01', (array['S','M','L','XL','XXL','XXXL'])[1 + ({} % 6)], '9999')->>'status';" 2>&1 | grep -vE '^$|^anon|\{' | sort | uniq -c > /tmp/furo_race.txt || true
+seq 1 20 | xargs -P 20 -I{} $P -d $DB -At -c "set role anon; select set_config('request.jwt.claims','{\"role\":\"anon\"}',false); select set_config('request.headers','{\"x-forwarded-for\":\"10.1.1.{}\"}',false); select public.submit_tshirt_size('PSO','RACE01', (array['S','M','L','XL','XXL','XXXL'])[1 + ({} % 6)], '9999')->>'status';" 2>&1 | grep -vE '^$|^anon|\{' | sort | uniq -c > /tmp/furo_race.txt || true
 ROWS=$($P -d $DB -At -c "select count(*) from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='RACE01'")
 OKS=$(grep -cE ' ok$' /tmp/furo_race.txt || true)
 cat /tmp/furo_race.txt

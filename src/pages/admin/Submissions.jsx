@@ -206,7 +206,12 @@ function InfoDialog({ emp, onClose, onDone }) {
     <Modal open onClose={onClose} title={`Correct information — ${emp.employee_code}`}
       footer={<><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" onClick={save} disabled={busy}>Save changes</button></>}>
       <div className="space-y-3">
-        {[['full_name', 'Full Name'], ['designation', 'Designation'], ['region_name', 'Region Name']].map(([k, l]) => (
+        <label className="block"><span className="label">Designation</span>
+          <select className="input" value={v.designation} onChange={(e) => setV((x) => ({ ...x, designation: e.target.value }))} data-testid="edit-designation">
+            {['PSO', 'DSM', 'RH'].map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </label>
+        {[['full_name', 'Full Name'], ['region_name', 'Region Name']].map(([k, l]) => (
           <label key={k} className="block"><span className="label">{l}</span><input className="input" value={v[k]} maxLength={k === 'full_name' ? 120 : 80} onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))} /></label>
         ))}
         {err && (err.includes(' ') ? <Alert tone="error" title={err} /> : <StatusAlert code={err} />)}

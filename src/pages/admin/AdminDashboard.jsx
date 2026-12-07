@@ -1,5 +1,5 @@
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { BadgeCheck, Clock3, Image, LayoutDashboard, PanelsTopLeft, Percent, RefreshCw, UserCog, Users, UserSquare } from 'lucide-react';
+import { BadgeCheck, Clock3, Image, LayoutDashboard, PanelsTopLeft, Percent, RefreshCw, UserCheck, UserCog, Users, UserSquare } from 'lucide-react';
 import './charts';
 import { AdminTitle } from '../../components/AdminLayout';
 import { Spinner, StatusAlert } from '../../components/Ui';
@@ -9,6 +9,7 @@ import { SIZES } from '../../config';
 
 export const isDSM = (d) => /\bdsm\b/i.test(d || '');
 export const isPSO = (d) => /\bpso\b/i.test(d || '');
+export const isRH = (d) => /\brh\b/i.test(d || '');
 
 export default function AdminDashboard() {
   const { data, error, loading, reload } = useAdminData(async () => {
@@ -24,6 +25,7 @@ export default function AdminDashboard() {
   const pending = total - submitted;
   const dsm = desigs.filter((d) => isDSM(d.designation)).reduce((a, d) => a + d.total_employees, 0);
   const pso = desigs.filter((d) => isPSO(d.designation)).reduce((a, d) => a + d.total_employees, 0);
+  const rh = desigs.filter((d) => isRH(d.designation)).reduce((a, d) => a + d.total_employees, 0);
   const pct = total ? (100 * submitted) / total : 0;
   const sumEvt = (t) => analytics.filter((a) => a.event_type === t).reduce((a, r) => a + r.event_count, 0);
 
@@ -31,6 +33,7 @@ export default function AdminDashboard() {
     ['Total registered employees', total, Users, 'kpi-total'],
     ['Total DSMs', dsm, UserCog, 'kpi-dsm'],
     ['Total PSOs', pso, UserSquare, 'kpi-pso'],
+    ['Total RHs', rh, UserCheck, 'kpi-rh'],
     ['Total size submissions', submitted, BadgeCheck, 'kpi-submitted'],
     ['Pending submissions', pending, Clock3, 'kpi-pending'],
     ['Completion', `${pct.toFixed(1)}%`, Percent, 'kpi-pct'],
@@ -44,7 +47,7 @@ export default function AdminDashboard() {
       <AdminTitle title="Dashboard" Icon={LayoutDashboard} actions={<button type="button" className="btn btn-secondary min-h-[40px] py-2" onClick={reload}><RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh</button>}>
         Live figures from the database (active employees only).
       </AdminTitle>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {kpis.map(([label, value, Icon, id]) => (
           <div key={label} className="card p-4">
             <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-wide text-ink/60">{label}</p><Icon className="h-5 w-5 text-sea" aria-hidden="true" /></div>

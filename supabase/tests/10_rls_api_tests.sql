@@ -54,7 +54,7 @@ begin
   foreach t in array array['admin_import_employees(''[]''::jsonb, ''{}''::jsonb)','admin_set_size(gen_random_uuid(), ''M'', null)',
                            'admin_reset_submission(gen_random_uuid(), null)','admin_generate_pins(true)',
                            'admin_verification_stats()','admin_log_export(''x'', 1)',
-                           'resolve_employee(''1'',''1'',''ip'',''none'')','hit_rate_limit(''x'',1,1)'] loop
+                           'resolve_employee(''PSO'',''1'',''1'',''ip'',''none'')','hit_rate_limit(''x'',1,1)'] loop
     ok := false;
     begin execute 'select public.' || t;
     exception when insufficient_privilege then ok := true; end;
@@ -103,7 +103,7 @@ begin
     {"row":3,"employee_code":"00123","full_name":"Test Dup","designation":"PSO","region_name":"Test Region A"},
     {"row":4,"employee_code":"T9","full_name":"","designation":"PSO","region_name":"Test Region A"},
     {"row":5,"employee_code":"T10","full_name":"Test Ten","designation":"PSO","region_name":"Test Region A","size":"XS"},
-    {"row":6,"employee_code":"T11","full_name":"Test 11","designation":"PSO","region_name":"Test Region A","pin":"12"},
+    {"row":6,"employee_code":"T11","full_name":"Test 11","designation":"PSO","region_name":"Test Region A","pin":"12!"},
     {"row":7,"employee_code":"bad code!","full_name":"Bad","designation":"PSO","region_name":"Test Region A"}
   ]'::jsonb, '{"dry_run":true}');
   assert (r->>'ok')::boolean = false;
@@ -162,31 +162,31 @@ select set_config('request.headers', '{"x-forwarded-for":"10.0.0.2"}', false);
 do $$
 declare r jsonb;
 begin
-  r := public.lookup_employee('00123', null);
+  r := public.lookup_employee('PSO', '00123', null);
   assert r->>'status' = 'pin_required', r::text;
-  r := public.lookup_employee('00123', '0000');
+  r := public.lookup_employee('PSO', '00123', '0000');
   assert r->>'status' = 'verification_failed', r::text;
-  r := public.lookup_employee('99999', '1111');
+  r := public.lookup_employee('PSO', '99999', '1111');
   assert r->>'status' = 'verification_failed', 'unknown code must look identical to wrong PIN';
-  r := public.lookup_employee('PSO0009', '1234');
+  r := public.lookup_employee('PSO', 'PSO0009', '1234');
   assert r->>'status' = 'verification_failed', 'employee without PIN';
-  r := public.lookup_employee(' 001 23 ', '1111');
+  r := public.lookup_employee('PSO', ' 001 23 ', '1111');
   assert r->>'status' = 'ok', r::text;
   assert r->'employee'->>'full_name' = 'Test One';
   assert r->'employee'->>'employee_code' = '00123';
   assert not (r->>'already_submitted')::boolean;
   assert not (r ? 'id') and not ((r->'employee') ? 'id'), 'internal ids must not leak';
-  r := public.lookup_employee('123', '1111');
+  r := public.lookup_employee('PSO', '123', '1111');
   assert r->>'status' = 'verification_failed', 'leading zeros must matter (123 <> 00123)';
-  r := public.lookup_employee('ab-77', '2222');
+  r := public.lookup_employee('DSM', 'ab-77', '2222');
   assert r->>'status' = 'verification_failed', 'exact (case-sensitive) matching';
-  r := public.lookup_employee('k1', '1212');
+  r := public.lookup_employee('DSM', 'k1', '1212');
   assert r->'employee'->>'full_name' = 'Test Lower';
-  r := public.lookup_employee('K1', '3434');
+  r := public.lookup_employee('DSM', 'K1', '3434');
   assert r->'employee'->>'full_name' = 'Test Upper';
-  r := public.lookup_employee('PSO0008', '8888');
+  r := public.lookup_employee('DSM', 'PSO0008', '8888');
   assert (r->>'already_submitted')::boolean and r->>'submitted_size' = 'L', 'verified user sees own size';
-  r := public.lookup_employee('<script>', '1');
+  r := public.lookup_employee('PSO', '<script>', '1');
   assert r->>'status' = 'invalid_code';
   perform public.t_ok('PIN mode lookup: pin_required; same generic failure for wrong PIN / unknown code / no PIN (no enumeration); leading zeros; exact case; alphanumeric; own size only after PIN; invalid code rejected; no internal ids leaked');
 end $$;
@@ -195,9 +195,9 @@ do $$
 declare r jsonb; i int;
 begin
   for i in 1..5 loop
-    r := public.lookup_employee('PSO0003', '0000');
+    r := public.lookup_employee('PSO', 'PSO0003', '0000');
   end loop;
-  r := public.lookup_employee('PSO0003', '3333');
+  r := public.lookup_employee('PSO', 'PSO0003', '3333');
   assert r->>'status' = 'verification_failed', 'account should be locked after 5 wrong PINs: ' || r::text;
   perform public.t_ok('5 wrong PINs lock that code for 15 minutes (even the correct PIN is refused while locked)');
 end $$;
@@ -207,19 +207,19 @@ select set_config('request.headers', '{"x-forwarded-for":"10.0.0.3"}', false);
 do $$
 declare r jsonb;
 begin
-  r := public.submit_tshirt_size('00123', null, '1111');   assert r->>'status' = 'size_required', r::text;
-  r := public.submit_tshirt_size('00123', 'XS', '1111');   assert r->>'status' = 'invalid_size';
-  r := public.submit_tshirt_size('00123', 'M', '0000');    assert r->>'status' = 'verification_failed';
-  r := public.submit_tshirt_size('00123', 's', '1111');    assert r->>'status' = 'ok', r::text;
+  r := public.submit_tshirt_size('PSO', '00123', null, '1111');   assert r->>'status' = 'size_required', r::text;
+  r := public.submit_tshirt_size('PSO', '00123', 'XS', '1111');   assert r->>'status' = 'invalid_size';
+  r := public.submit_tshirt_size('PSO', '00123', 'M', '0000');    assert r->>'status' = 'verification_failed';
+  r := public.submit_tshirt_size('PSO', '00123', 's', '1111');    assert r->>'status' = 'ok', r::text;
   assert r->>'size' = 'S' and r->'employee'->>'full_name' = 'Test One' and r->'employee'->>'region_name' = 'Test Region A';
-  r := public.submit_tshirt_size('AB-77', 'M', '2222');    assert r->>'status' = 'ok';
-  r := public.submit_tshirt_size('PSO0004', 'L', '4444');  assert r->>'status' = 'ok';
-  r := public.submit_tshirt_size('PSO0005', 'XL', '5555'); assert r->>'status' = 'ok';
-  r := public.submit_tshirt_size('PSO0006', 'XXL', '6666');assert r->>'status' = 'ok';
-  r := public.submit_tshirt_size('PSO0007', 'XXXL','7777');assert r->>'status' = 'ok';
+  r := public.submit_tshirt_size('DSM', 'AB-77', 'M', '2222');    assert r->>'status' = 'ok';
+  r := public.submit_tshirt_size('PSO', 'PSO0004', 'L', '4444');  assert r->>'status' = 'ok';
+  r := public.submit_tshirt_size('PSO', 'PSO0005', 'XL', '5555'); assert r->>'status' = 'ok';
+  r := public.submit_tshirt_size('PSO', 'PSO0006', 'XXL', '6666');assert r->>'status' = 'ok';
+  r := public.submit_tshirt_size('PSO', 'PSO0007', 'XXXL','7777');assert r->>'status' = 'ok';
   perform public.t_ok('submission: size required, invalid size rejected, wrong PIN rejected, all six sizes S..XXXL saved');
 
-  r := public.submit_tshirt_size('00123', 'XL', '1111');
+  r := public.submit_tshirt_size('PSO', '00123', 'XL', '1111');
   assert r->>'status' = 'duplicate' and r->>'submitted_size' = 'S', r::text;
   perform public.t_ok('duplicate submission refused (allow_size_update = false); previous size shown only after PIN');
 end $$;
@@ -240,8 +240,8 @@ begin
   ok := false;
   begin insert into public.employees (employee_code, full_name, designation, region_name) values ('00123', 'Dup', 'PSO', 'R');
   exception when unique_violation then ok := true; end;
-  assert ok, 'unique employee_code';
-  perform public.t_ok('DB constraints: unique employee_id on submissions, size CHECK, unique employee_code');
+  assert ok, 'unique (designation, employee_code)';
+  perform public.t_ok('DB constraints: unique employee_id on submissions, size CHECK, unique (designation, code)');
 end $$;
 
 -- ======================= ADMIN: corrections, settings, re-import =======================
@@ -331,8 +331,8 @@ set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 select set_config('request.headers', '{"x-forwarded-for":"10.0.0.4"}', false);
 do $$ begin
-  assert public.submit_tshirt_size('PSO0003', 'M', '3333')->>'status' = 'registration_closed';
-  assert public.lookup_employee('PSO0003', '3333')->>'status' = 'registration_closed';
+  assert public.submit_tshirt_size('PSO', 'PSO0003', 'M', '3333')->>'status' = 'registration_closed';
+  assert public.lookup_employee('PSO', 'PSO0003', '3333')->>'status' = 'registration_closed';
   assert public.public_campaign_settings()->>'registration_status' = 'registration_closed';
   perform public.t_ok('registration closed blocks lookup + submission');
 end $$;
@@ -343,7 +343,7 @@ update public.campaign_settings set registration_open = true, registration_deadl
 set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 do $$ begin
-  assert public.submit_tshirt_size('RACE01', 'M', '9999')->>'status' = 'deadline_passed';
+  assert public.submit_tshirt_size('PSO', 'RACE01', 'M', '9999')->>'status' = 'deadline_passed';
   perform public.t_ok('deadline passed blocks submission');
 end $$;
 
@@ -353,7 +353,7 @@ update public.campaign_settings set registration_deadline = null, registration_o
 set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 do $$ begin
-  assert public.submit_tshirt_size('RACE01', 'M', '9999')->>'status' = 'registration_not_open';
+  assert public.submit_tshirt_size('PSO', 'RACE01', 'M', '9999')->>'status' = 'registration_not_open';
   perform public.t_ok('registration not yet open blocks submission');
 end $$;
 
@@ -364,7 +364,7 @@ set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 select set_config('request.headers', '{"x-forwarded-for":"10.0.0.5"}', false);
 do $$ declare r jsonb; begin
-  r := public.submit_tshirt_size('PSO0004', 'XXL', '4444');
+  r := public.submit_tshirt_size('PSO', 'PSO0004', 'XXL', '4444');
   assert r->>'status' = 'updated' and r->>'previous_size' = 'L' and r->>'size' = 'XXL', r::text;
   perform public.t_ok('allow_size_update = true: verified employee can change size (status updated, audited)');
 end $$;
@@ -381,11 +381,11 @@ set role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', false);
 select set_config('request.headers', '{"x-forwarded-for":"10.0.0.6"}', false);
 do $$ declare r jsonb; begin
-  r := public.lookup_employee('NOPE1');                 assert r->>'status' = 'not_found', r::text;
-  r := public.lookup_employee('PSO0009');               assert r->>'status' = 'inactive';
-  r := public.lookup_employee('PSO0008');               assert r->>'status' = 'ok' and (r->>'already_submitted')::boolean and r->>'submitted_size' is null, 'size hidden without verification';
-  r := public.submit_tshirt_size('PSO0009', 'M');       assert r->>'status' = 'inactive';
-  r := public.submit_tshirt_size('PSO0008', 'M');       assert r->>'status' = 'duplicate' and r->>'submitted_size' is null;
+  r := public.lookup_employee('PSO', 'NOPE1');                 assert r->>'status' = 'not_found', r::text;
+  r := public.lookup_employee('PSO', 'PSO0009');               assert r->>'status' = 'inactive';
+  r := public.lookup_employee('DSM', 'PSO0008');               assert r->>'status' = 'ok' and (r->>'already_submitted')::boolean and r->>'submitted_size' is null, 'size hidden without verification';
+  r := public.submit_tshirt_size('PSO', 'PSO0009', 'M');       assert r->>'status' = 'inactive';
+  r := public.submit_tshirt_size('DSM', 'PSO0008', 'M');       assert r->>'status' = 'duplicate' and r->>'submitted_size' is null;
   perform public.t_ok('no-PIN mode: not_found, inactive, duplicate (size hidden because unverified)');
 end $$;
 
@@ -393,7 +393,7 @@ end $$;
 select set_config('request.headers', '{"x-forwarded-for":"10.9.9.9"}', false);
 do $$ declare r jsonb; i int; limited int := 0; begin
   for i in 1..45 loop
-    r := public.lookup_employee('ZZ' || i, null, '192.168.0.' || i);   -- anon tries to spoof a fresh IP each call
+    r := public.lookup_employee('PSO', 'ZZ' || i, null, '192.168.0.' || i);   -- anon tries to spoof a fresh IP each call
     if r->>'status' = 'rate_limited' then limited := limited + 1; end if;
   end loop;
   assert limited = 5, 'expected 5 limited calls, got ' || limited;
@@ -413,6 +413,128 @@ do $$ begin
   assert (select count(*) from public.campaign_analytics) = 2;
   perform public.t_ok('anonymous analytics counters (unknown event types ignored)');
 end $$;
+
+
+-- ======================= ROLE-SCOPED CODES (same code, different designation) =======================
+reset role;
+update public.campaign_settings set verification_mode = 'pin';
+do $$
+declare ok boolean := false; r jsonb; v_pso uuid; v_rh uuid;
+begin
+  -- designation is constrained to PSO / DSM / RH and stored uppercase
+  begin insert into public.employees (employee_code, full_name, designation, region_name) values ('BAD1','x','Sales','R');
+  exception when check_violation then ok := true; end;
+  assert ok, 'designation check';
+  insert into public.employees (employee_code, full_name, designation, region_name) values ('47','TEST PSO FORTYSEVEN','pso','TEST-A') returning id into v_pso;
+  insert into public.employees (employee_code, full_name, designation, region_name) values ('47','TEST RH FORTYSEVEN','RH','TEST-B') returning id into v_rh;
+  assert (select designation from public.employees where id = v_pso) = 'PSO', 'designation uppercased';
+  ok := false;
+  begin insert into public.employees (employee_code, full_name, designation, region_name) values ('47','Dup','PSO','R');
+  exception when unique_violation then ok := true; end;
+  assert ok, 'same role + same code must be unique';
+  -- PIN = territory code (hashed through the normal mechanism)
+  insert into public.employee_verification (employee_id, pin_hash)
+  select id, extensions.crypt(employee_code, extensions.gen_salt('bf', 6)) from public.employees where id in (v_pso, v_rh);
+  perform public.t_ok('same code allowed across roles (PSO 47 / RH 47); duplicate role+code rejected; designation CHECK + uppercase');
+end $$;
+
+truncate public.rate_limits;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+select set_config('request.headers', '{"x-forwarded-for":"10.7.7.7"}', false);
+do $$
+declare r jsonb;
+begin
+  r := public.lookup_employee('PSO', '47', '47');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO FORTYSEVEN' and r->'employee'->>'designation' = 'PSO', r::text;
+  r := public.lookup_employee('RH', '47', '47');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH FORTYSEVEN' and r->'employee'->>'region_name' = 'TEST-B', r::text;
+  r := public.lookup_employee('DSM', '47', '47');
+  assert r->>'status' = 'verification_failed', 'no DSM 47: generic failure, got ' || r::text;
+  r := public.lookup_employee('rh', '47', '48');
+  assert r->>'status' = 'verification_failed', r::text;
+  r := public.lookup_employee(null, '47', '47');
+  assert r->>'status' = 'invalid_role', r::text;
+  r := public.lookup_employee('CEO', '47', '47');
+  assert r->>'status' = 'invalid_role', r::text;
+  perform public.t_ok('lookup is role-scoped: PSO 47 and RH 47 return different people with PIN = code; wrong/missing role handled generically');
+
+  -- a submission for one role does not block the other
+  r := public.submit_tshirt_size('RH', '47', 'L', '47');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH FORTYSEVEN', r::text;
+  r := public.submit_tshirt_size('PSO', '47', 'M', '47');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO FORTYSEVEN', r::text;
+  r := public.submit_tshirt_size('RH', '47', 'S', '47');
+  assert r->>'status' = 'duplicate', r::text;
+  perform public.t_ok('submission is per person: PSO 47 and RH 47 register independently; second RH 47 submit is a duplicate');
+end $$;
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated","sub":"22222222-2222-2222-2222-222222222222"}', false);
+do $$
+declare r jsonb; n int;
+begin
+  -- import: duplicate = same role + code; same code with another role is fine
+  r := public.admin_import_employees('[
+    {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A"},
+    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B"}
+  ]', '{"dry_run":true}');
+  assert (r->>'ok')::boolean and (r->'summary'->>'new_employees')::int = 2, r::text;
+  r := public.admin_import_employees('[
+    {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A"},
+    {"row":3,"employee_code":"19","full_name":"TEST PSO NINETEEN AGAIN","designation":"pso","region_name":"TEST-A"},
+    {"row":4,"employee_code":"20","full_name":"TEST","designation":"Manager","region_name":"TEST-A"}
+  ]', '{"dry_run":true}');
+  assert not (r->>'ok')::boolean and jsonb_array_length(r->'errors') = 3, r::text;
+  assert exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' like 'Duplicate employee records%');
+  assert exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' like 'Designation must be PSO, DSM or RH%');
+  r := public.admin_import_employees('[
+    {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A","pin":"19"},
+    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B","pin":"G20"}
+  ]', '{"dry_run":false}');
+  assert (r->>'applied')::boolean and (select count(*) from public.employees where employee_code = '19') = 2, r::text;
+  -- re-import is idempotent and matches by role + code (no new rows)
+  r := public.admin_import_employees('[
+    {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A"},
+    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B"}
+  ]', '{"dry_run":false}');
+  assert (r->'summary'->>'new_employees')::int = 0 and (r->'summary'->>'unchanged')::int = 2, r::text;
+  perform public.t_ok('import: duplicates are role+code; same code in two roles imports as two people; re-import matches by role+code; PIN may be letters/digits');
+
+  -- set every PIN to the territory code
+  n := public.admin_set_pins_to_code(false);
+  assert n = (select count(*) from public.employees where is_active), n::text;
+  assert exists (select 1 from public.audit_logs where action_type = 'pins_set_to_code');
+  assert not exists (select 1 from public.audit_logs where new_value::text like '%pin_hash%');
+  perform public.t_ok('admin_set_pins_to_code: PIN = own code for all active employees (hashed, audited)');
+end $$;
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+select set_config('request.headers', '{"x-forwarded-for":"10.7.7.8"}', false);
+do $$
+declare r jsonb; ok boolean := false;
+begin
+  r := public.lookup_employee('RH', '19', '19');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH NINETEEN', r::text;
+  r := public.lookup_employee('PSO', '19', '19');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO NINETEEN', r::text;
+  r := public.lookup_employee('PSO', '19', 'g20');
+  assert r->>'status' = 'verification_failed', 'PIN is case-sensitive';
+  ok := false;
+  begin perform public.admin_set_pins_to_code(false);
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'anon cannot set PINs';
+  perform public.t_ok('PIN = code works through the public RPC; case-sensitive; anon cannot call admin_set_pins_to_code');
+end $$;
+reset role;
+-- cleanup of the role-scoped fixtures so later blocks keep their original counts
+delete from public.tshirt_submissions where employee_id in (select id from public.employees where employee_code in ('47','19'));
+delete from public.employees where employee_code in ('47','19');
+update public.employee_verification set pin_hash = extensions.crypt('9999', extensions.gen_salt('bf', 6)), failed_attempts = 0, locked_until = null
+ where employee_id = (select id from public.employees where employee_code = 'RACE01');   -- restore the fixture PIN used by the concurrency test
+truncate public.rate_limits;
 
 -- leave verification on for concurrency test
 update public.campaign_settings set verification_mode = 'pin';

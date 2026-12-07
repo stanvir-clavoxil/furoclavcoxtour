@@ -1,6 +1,8 @@
 // Friendly, non-technical messages for every status the backend can return.
 export const MESSAGES = {
   ok: { tone: 'success', title: 'Done', text: '' },
+  role_required: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO, DSM or RH first, then enter your code.' },
+  invalid_role: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO, DSM or RH first, then enter your code.' },
   invalid_code: { tone: 'error', title: 'Invalid employee code', text: 'Please check your DSM/PSO code. Use only letters, numbers, and the characters . _ / - (no spaces needed).' },
   not_found: { tone: 'error', title: 'Employee not found', text: 'We could not find this DSM/PSO code. Please check the code, including any leading zeros, or contact your regional admin.' },
   inactive: { tone: 'warning', title: 'Inactive employee', text: 'This employee record is not active for the celebration. Please contact your regional admin.' },
@@ -26,7 +28,7 @@ export const MESSAGES = {
   missing_frame: { tone: 'warning', title: 'Missing frame', text: 'The approved campaign frame has not been published yet. Please check back soon.' },
   frame_no_alpha: { tone: 'error', title: 'Frame has no transparency', text: 'The campaign frame file has no transparent area, so a photo cannot be placed behind it. The admin has been asked to upload a transparent version.' },
   invalid_excel: { tone: 'error', title: 'Invalid Excel format', text: 'Please upload the employee master as .xlsx or .csv with the columns: DSM/PSO Code, Full Name, Designation, Region Name, Size.' },
-  duplicate_employees: { tone: 'error', title: 'Duplicate employee records', text: 'The file contains the same DSM/PSO code more than once. Please fix the highlighted rows.' },
+  duplicate_employees: { tone: 'error', title: 'Duplicate employee records', text: 'The file contains the same designation and code more than once (the same code is allowed for different designations). Please fix the highlighted rows.' },
   export_failed: { tone: 'error', title: 'Excel export failure', text: 'The workbook could not be created. Please try again.' },
 };
 

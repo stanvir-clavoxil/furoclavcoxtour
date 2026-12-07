@@ -6,7 +6,7 @@ This is a mobile-first campaign site for the Furoclav field force (Cox's Bazar, 
 
 1. **Profile Picture generator.** Builds a 1080 × 1080 PNG/JPG, with the photo placed behind the approved frame.
 2. **Timeline Photo generator.** Offers the original frame size, a high-res 3000 × 1000 version, and a Facebook 1702 × 630 version.
-3. **T-shirt size registration.** The employee enters a code (+ PIN), confirms their details, picks a size and confirms. One registration per employee is enforced in the database.
+3. **T-shirt size registration.** The employee taps their role (PSO / DSM / RH), enters their code (+ PIN), confirms their details, picks a size and confirms. One registration per employee is enforced in the database.
 4. **Admin portal.** Includes:
    * dashboard and charts
    * Excel import with a preview

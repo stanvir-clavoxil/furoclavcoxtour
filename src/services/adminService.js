@@ -94,6 +94,7 @@ export const importEmployees = (rows, options) => rpc('admin_import_employees', 
 export const setSize = (employeeId, size, reason) => rpc('admin_set_size', { p_employee_id: employeeId, p_size: size, p_reason: reason || null });
 export const resetSubmission = (employeeId, reason) => rpc('admin_reset_submission', { p_employee_id: employeeId, p_reason: reason || null });
 export const generatePins = (onlyMissing) => rpc('admin_generate_pins', { p_only_missing: onlyMissing });
+export const setPinsToCode = (onlyMissing) => rpc('admin_set_pins_to_code', { p_only_missing: !!onlyMissing });
 export const setEmployeePin = (employeeId, pin) => rpc('admin_set_employee_pin', { p_employee_id: employeeId, p_pin: pin || null });
 export const logExport = (kind, rows) => rpc('admin_log_export', { p_kind: kind, p_rows: rows ?? null }).catch(() => null);
 

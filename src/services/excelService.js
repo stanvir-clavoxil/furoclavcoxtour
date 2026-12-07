@@ -16,7 +16,7 @@ export function cleanText(v) {
 }
 const normHeader = (h) => cleanText(h).toLowerCase().replace(/[^a-z0-9]/g, '');
 const ALIASES = {
-  employee_code: ['dsmpsocode', 'dsmpsocodes', 'code', 'employeecode', 'empcode', 'dsmcode', 'psocode', 'employeeid', 'staffcode', 'idcode'],
+  employee_code: ['dsmpsocode', 'dsmpsocodes', 'code', 'employeecode', 'empcode', 'dsmcode', 'psocode', 'pso', 'territorycode', 'employeeid', 'staffcode', 'idcode'],
   full_name: ['fullname', 'name', 'employeename', 'nameofemployee'],
   designation: ['designation', 'role', 'title', 'post'],
   region_name: ['regionname', 'region'],
@@ -116,7 +116,7 @@ export async function parseEmployeeFile(file) {
       row: i + 1,
       employee_code: String(get('employee_code')).replace(/\s+/g, ''),
       full_name: cleanText(get('full_name')),
-      designation: cleanText(get('designation')),
+      designation: cleanText(get('designation')).toUpperCase(),
       region_name: cleanText(get('region_name')),
       size: cleanText(get('size')).toUpperCase().replace(/\s/g, ''),
       pin: String(get('pin')).replace(/\s/g, ''),
@@ -130,19 +130,22 @@ export async function parseEmployeeFile(file) {
 export function validateRows(rows) {
   const errors = [];
   const seen = new Map();
-  rows.forEach((r) => seen.set(r.employee_code, (seen.get(r.employee_code) || 0) + 1));
+  // Identity = designation + code: the same code may legitimately exist for a PSO and an RH.
+  const key = (r) => `${r.designation}\u0000${r.employee_code}`;
+  rows.forEach((r) => seen.set(key(r), (seen.get(key(r)) || 0) + 1));
   for (const r of rows) {
     const add = (message) => errors.push({ row: r.row, employee_code: r.employee_code, message });
     if (!r.employee_code) add('Missing DSM/PSO Code');
     else if (!/^[A-Za-z0-9._/-]{1,32}$/.test(r.employee_code)) add('Invalid DSM/PSO Code (letters, digits, . _ / - only; max 32)');
     if (!r.full_name) add('Missing Full Name');
     if (!r.designation) add('Missing Designation');
+    else if (!['PSO', 'DSM', 'RH'].includes(r.designation)) add(`Designation must be PSO, DSM or RH (found "${r.designation}")`);
     if (!r.region_name) add('Missing Region Name');
     if (r.full_name.length > 120) add('Full Name longer than 120 characters');
     if (r.designation.length > 80 || r.region_name.length > 80) add('Designation/Region longer than 80 characters');
     if (r.size && !SIZES.includes(r.size)) add(`Invalid T-shirt size "${r.size}" (allowed: ${SIZES.join(', ')})`);
-    if (r.pin && !/^\d{4,8}$/.test(r.pin)) add('Verification PIN must be 4–8 digits');
-    if (r.employee_code && seen.get(r.employee_code) > 1) add('Duplicate DSM/PSO Code in file');
+    if (r.pin && !/^[A-Za-z0-9._/-]{1,32}$/.test(r.pin)) add('Verification PIN may contain letters, digits and . _ / - only (max 32)');
+    if (r.employee_code && r.designation && seen.get(key(r)) > 1) add('Duplicate Designation + Code in file');
   }
   return errors;
 }
@@ -195,11 +198,11 @@ export async function buildTemplateWorkbook(ExcelJSArg) {
   [
     ['Furoclav Celebration 2026 — Employee Master template'],
     [''],
-    ['1. Fill one row per DSM/PSO in the "Employee Master" sheet. Do not rename or reorder the header row.'],
-    ['2. DSM/PSO Code: type it exactly as issued. The column is formatted as Text so leading zeros (e.g. 00123) are kept.'],
-    ['3. Full Name, Designation (e.g. DSM or PSO) and Region Name are required.'],
+    ['1. Fill one row per PSO / DSM / RH in the "Employee Master" sheet. Do not rename or reorder the header row.'],
+    ['2. DSM/PSO/RH Code (header may also be named "PSO"): type it exactly as issued. The column is formatted as Text so leading zeros (e.g. 00123) are kept.'],
+    ['3. Full Name, Designation (PSO, DSM or RH) and Region Name are required. The same code may appear once per designation (e.g. PSO 47 and RH 47 are two different people).'],
     ['4. Size is optional and normally left blank — employees choose their own size on the website. Allowed: S, M, L, XL, XXL, XXXL.'],
-    ['5. Optional: add a 6th column named "Verification PIN" (4–8 digits) if you want to set PINs yourself. Otherwise use Admin → Employee Master → Generate PINs.'],
+    ['5. Optional: add a 6th column named "Verification PIN" (letters/digits, max 32) if you want to set PINs yourself. Otherwise use Admin → Employee Master → Generate PINs, or choose "use each person\'s own code as PIN".'],
     ['6. Re-uploading never clears a size that was already registered. Blank Size cells are ignored.'],
     ['7. This file contains confidential employee information — do not share it publicly or upload it to GitHub.'],
   ].forEach((r) => info.addRow(r));
@@ -301,7 +304,8 @@ export async function buildProcurementWorkbook({ master, history = [] }, ExcelJS
   styleTotal(t5);
 
   // 06 Designation-wise
-  const desigs = [...new Set(active.map((e) => e.designation))].sort((a, b) => a.localeCompare(b));
+  const desigRank = (d) => { const i = ['PSO', 'DSM', 'RH'].indexOf(d); return i < 0 ? 9 : i; };
+  const desigs = [...new Set(active.map((e) => e.designation))].sort((a, b) => desigRank(a) - desigRank(b) || a.localeCompare(b));
   const ws6 = wb.addWorksheet('Designation-wise Summary');
   ws6.addRow(['Designation', ...SIZES, 'Total']);
   desigs.forEach((d) => {
@@ -339,14 +343,14 @@ export async function buildProcurementWorkbook({ master, history = [] }, ExcelJS
     return `${when}: ${what}${why && h.action_type !== 'size_submitted' ? ` — ${why}` : ''}`;
   };
   const ws7 = wb.addWorksheet('Submission Log');
-  ws7.addRow(['DSM/PSO Code', 'Full Name', 'Region Name', 'Current Size', 'Submission Type', 'Submitted At (BST)', 'Updated At (BST)', 'Modification History']);
+  ws7.addRow(['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Current Size', 'Submission Type', 'Submitted At (BST)', 'Updated At (BST)', 'Modification History']);
   const withHistory = master.filter((e) => e.size || byEmp.has(e.id));
   withHistory.forEach((e) => {
     const hist = (byEmp.get(e.id) || []).map(describe).join('\n');
-    const row = ws7.addRow([e.employee_code, e.full_name, e.region_name, e.size || '', statusLabel(e.submission_status) || (e.size ? '' : 'Pending'), excelBST(e.submitted_at), excelBST(e.size_updated_at), hist]);
-    row.getCell(8).alignment = { wrapText: true, vertical: 'top' };
+    const row = ws7.addRow([e.employee_code, e.full_name, e.designation, e.region_name, e.size || '', statusLabel(e.submission_status) || (e.size ? '' : 'Pending'), excelBST(e.submitted_at), excelBST(e.size_updated_at), hist]);
+    row.getCell(9).alignment = { wrapText: true, vertical: 'top' };
   });
-  styleSheet(ws7, { widths: [16, 28, 22, 12, 22, 20, 20, 70], textCols: [1] });
+  styleSheet(ws7, { widths: [16, 28, 14, 22, 12, 22, 20, 20, 70], textCols: [1] });
 
   return { wb, counts: { active: active.length, submitted: submitted.length, pending: pending.length } };
 }

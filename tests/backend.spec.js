@@ -98,23 +98,27 @@ test('generate verification PINs (downloaded once, stored hashed)', async ({ pag
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Generate & download' }).click()]);
   const f = info.outputPath('pins.xlsx'); await dl.saveAs(f);
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
-  wb.worksheets[0].eachRow((r, n) => { if (n > 1) PINS[r.getCell(1).text] = r.getCell(5).text; });
+  wb.worksheets[0].eachRow((r, n) => { if (n > 1) PINS[`${r.getCell(3).text}:${r.getCell(1).text}`] = r.getCell(5).text; });
   expect(Object.keys(PINS).length).toBe(8);
-  expect(PINS['00123']).toMatch(/^\d{6}$/);
+  expect(PINS['PSO:00123']).toMatch(/^\d{6}$/);
   expect(sql("select count(*) from employee_verification where pin_hash like '$2%'")).toBe('8');
-  expect(sql(`select count(*) from audit_logs where new_value::text like '%${PINS['00123']}%'`)).toBe('0');
+  expect(sql(`select count(*) from audit_logs where new_value::text like '%${PINS['PSO:00123']}%'`)).toBe('0');
 });
 
 test('employee registration (PIN mode): lookup, confirm, size, review, save, duplicate', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const page = await ctx.newPage();
   await page.goto('#/tshirt-registration');
+  await page.getByTestId('find-btn').click();
+  await expect(page.getByTestId('status-role_required')).toBeVisible();      // role must be chosen first
+  await page.getByTestId('role-PSO').click();
+  await expect(page.getByTestId('role-PSO')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('code-input').fill('00123');
   await page.getByTestId('pin-input').fill('000000');
   await page.getByTestId('find-btn').click();
   await expect(page.getByTestId('status-verification_failed')).toBeVisible();
   await page.getByTestId('code-input').fill('123');                       // leading zeros matter
-  await page.getByTestId('pin-input').fill(PINS['00123']);
+  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
   await page.getByTestId('find-btn').click();
   await expect(page.getByTestId('status-verification_failed')).toBeVisible();
   await page.getByTestId('code-input').fill(' 00123 ');
@@ -148,16 +152,18 @@ test('employee registration (PIN mode): lookup, confirm, size, review, save, dup
   // duplicate
   await page.goto('#/');
   await page.goto('#/tshirt-registration');
+  await page.getByTestId('role-PSO').click();
   await page.getByTestId('code-input').fill('00123');
-  await page.getByTestId('pin-input').fill(PINS['00123']);
+  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
   await page.getByTestId('find-btn').click();
   await expect(page.getByTestId('already-registered')).toContainText('Your T-shirt size has already been registered.');
   await expect(page.getByTestId('already-registered')).toContainText('L');
   // Excel number-formatted code kept its leading zeros
   await page.goto('#/');
   await page.goto('#/tshirt-registration');
+  await page.getByTestId('role-PSO').click();
   await page.getByTestId('code-input').fill('00789');
-  await page.getByTestId('pin-input').fill(PINS['00789']);
+  await page.getByTestId('pin-input').fill(PINS['PSO:00789']);
   await page.getByTestId('find-btn').click();
   await expect(page.getByTestId('employee-card')).toContainText('Test Numeric Code');
   // no client-side storage of employee data
@@ -169,8 +175,9 @@ test('mobile (390×844) registration flow', async ({ browser }) => {
   const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL: test.info().project.use.baseURL });
   const page = await ctx.newPage();
   await page.goto('#/tshirt-registration');
+  await page.getByTestId('role-PSO').tap();
   await page.getByTestId('code-input').fill('MOB01');
-  await page.getByTestId('pin-input').fill(PINS.MOB01);
+  await page.getByTestId('pin-input').fill(PINS['PSO:MOB01']);
   await page.getByTestId('find-btn').tap();
   await page.getByTestId('yes-me').tap();
   await page.getByTestId('size-XXL').tap();
@@ -186,7 +193,7 @@ test('mobile (390×844) registration flow', async ({ browser }) => {
 test('simultaneous submissions through the public API save exactly one row', async ({ request }) => {
   const calls = Array.from({ length: 12 }, (_, i) => request.post(`${API}/rest/v1/rpc/submit_tshirt_size`, {
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, 'x-test-ip': `10.20.0.${i}` },
-    data: { p_code: 'PSO0005', p_size: ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'][i % 6], p_pin: PINS.PSO0005 },
+    data: { p_role: 'PSO', p_code: 'PSO0005', p_size: ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'][i % 6], p_pin: PINS['PSO:PSO0005'] },
   }).then((r) => r.json()));
   const res = await Promise.all(calls);
   expect(res.filter((r) => r.status === 'ok').length).toBe(1);
@@ -208,14 +215,14 @@ test('anonymous API cannot read or modify tables directly', async ({ request }) 
 
 test('Edge Function `registration`: lookup/submit with real client IP rate limiting', async ({ request }) => {
   const fn = (data, ip) => request.post(`${API}/functions/v1/registration`, { headers: { 'x-test-ip': ip, Origin: 'http://localhost:4174' }, data }).then((r) => r.json());
-  expect((await fn({ action: 'lookup', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.1')).employee.full_name).toBe('Test Employee Three');
-  expect((await fn({ action: 'lookup', code: 'AB-77', pin: '999999' }, '10.30.0.1')).status).toBe('verification_failed');
-  expect((await fn({ action: 'submit', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.1')).status).toBe('size_required');
-  expect((await fn({ action: 'submit', code: 'AB-77', pin: PINS['AB-77'], size: 'M' }, '10.30.0.1')).status).toBe('ok');
+  expect((await fn({ action: 'lookup', role: 'PSO', code: 'AB-77', pin: PINS['PSO:AB-77'] }, '10.30.0.1')).employee.full_name).toBe('Test Employee Three');
+  expect((await fn({ action: 'lookup', role: 'PSO', code: 'AB-77', pin: '999999' }, '10.30.0.1')).status).toBe('verification_failed');
+  expect((await fn({ action: 'submit', role: 'PSO', code: 'AB-77', pin: PINS['PSO:AB-77'] }, '10.30.0.1')).status).toBe('size_required');
+  expect((await fn({ action: 'submit', role: 'PSO', code: 'AB-77', pin: PINS['PSO:AB-77'], size: 'M' }, '10.30.0.1')).status).toBe('ok');
   let limited = 0;
-  for (let i = 0; i < 42; i++) if ((await fn({ action: 'lookup', code: `NOPE${i}`, pin: '1234' }, '10.30.0.99')).status === 'rate_limited') limited++;
+  for (let i = 0; i < 42; i++) if ((await fn({ action: 'lookup', role: 'PSO', code: `NOPE${i}`, pin: '1234' }, '10.30.0.99')).status === 'rate_limited') limited++;
   expect(limited).toBeGreaterThanOrEqual(1);
-  expect((await fn({ action: 'lookup', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.2')).status).toBe('ok'); // other device unaffected
+  expect((await fn({ action: 'lookup', role: 'PSO', code: 'AB-77', pin: PINS['PSO:AB-77'] }, '10.30.0.2')).status).toBe('ok'); // other device unaffected
 });
 
 test('dashboard, reports and submissions reflect the database; admin correction is audited', async ({ page }) => {
@@ -225,6 +232,7 @@ test('dashboard, reports and submissions reflect the database; admin correction 
   await expect(page.getByTestId('kpi-pending')).toHaveText('4');
   await expect(page.getByTestId('kpi-dsm')).toHaveText('2');
   await expect(page.getByTestId('kpi-pso')).toHaveText('6');
+  await expect(page.getByTestId('kpi-rh')).toHaveText('0');
   await expect(page.getByTestId('kpi-pct')).toHaveText('50.0%');
   await expect(page.getByTestId('region-table')).toContainText('Test Region A');
   await shot(page, 'admin-dashboard');
@@ -311,6 +319,7 @@ test('settings: registration closed / code-only mode / size chart message', asyn
   await pub.goto('#/tshirt-registration');
   await pub.reload();
   await expect(pub.getByTestId('pin-input')).toHaveCount(0);
+  await pub.getByTestId('role-PSO').click();
   await pub.getByTestId('code-input').fill('NOBODY1');
   await pub.getByTestId('find-btn').click();
   await expect(pub.getByTestId('status-not_found')).toContainText('Employee not found');
@@ -348,4 +357,63 @@ test('viewer is read-only; logout ends the session', async ({ page }) => {
   await expect(page).toHaveURL(/#\/admin\/login$/);
   await page.goto('#/admin');
   await expect(page.getByTestId('unauthorized')).toBeVisible();
+});
+
+
+test('role-scoped codes: PSO 47 and RH 47 are different people; PIN = own code', async ({ page, browser }, info) => {
+  await login(page, SUPER);
+  await nav(page, 'Employee Master');
+  // The same code under two designations is valid in a file; the same designation + code twice is not.
+  const dup = await makeXlsx(info.outputPath('dup47.xlsx'), [['47', 'Collision PSO', 'pso', 'Test Region A'], ['47', 'Collision PSO Again', 'PSO', 'Test Region A']]);
+  await page.getByTestId('master-file').setInputFiles(dup);
+  await expect(page.getByText('Duplicate Designation + Code in file').first()).toBeVisible();
+  const badRole = await makeXlsx(info.outputPath('badrole.xlsx'), [['48', 'Nobody', 'MANAGER', 'Test Region A']]);
+  await page.getByTestId('master-file').setInputFiles(badRole);
+  await expect(page.getByText('Designation must be PSO, DSM or RH')).toBeVisible();
+  const ok = await makeXlsx(info.outputPath('both47.xlsx'), [['47', 'Collision PSO', 'pso', 'Test Region A'], ['47', 'Collision RH', 'RH', 'Test Region C']]);
+  await page.getByTestId('master-file').setInputFiles(ok);
+  await expect(page.getByTestId('sum-new-employees')).toHaveText('2');
+  await page.getByTestId('confirm-import').click();
+  await expect(page.getByTestId('import-done')).toBeVisible();
+  expect(sql("select string_agg(designation||':'||employee_code, ',' order by designation) from employees where employee_code='47'")).toBe('PSO:47,RH:47');
+
+  // PIN = each person's own code (only the two people without a PIN)
+  await page.getByRole('button', { name: 'Generate PINs' }).click();
+  await page.getByTestId('pin-use-code').check();
+  await page.getByRole('button', { name: 'Set PINs to codes' }).click();
+  await expect(page.getByText('2 PIN(s) set to the employee code')).toBeVisible();
+  expect(sql("select count(*) from employee_verification v join employees e on e.id=v.employee_id where e.employee_code='47' and v.pin_hash = extensions.crypt('47', v.pin_hash)")).toBe('2');
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await page.goto('#/admin');
+  await expect(page.getByTestId('kpi-rh')).toHaveText('1');
+  await expect(page.getByTestId('kpi-total')).toHaveText('10');
+
+  // Public form: the role decides who the code belongs to
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const pub = await ctx.newPage();
+  await pub.goto('#/tshirt-registration');
+  await pub.getByTestId('role-PSO').click();
+  await pub.getByTestId('code-input').fill('47');
+  await pub.getByTestId('pin-input').fill('47');
+  await pub.getByTestId('find-btn').click();
+  await expect(pub.getByTestId('employee-card')).toContainText('Collision PSO');
+  await pub.goto('#/'); await pub.goto('#/tshirt-registration');
+  await pub.getByTestId('role-RH').click();
+  await pub.getByTestId('code-input').fill('47');
+  await pub.getByTestId('pin-input').fill('47');
+  await pub.getByTestId('find-btn').click();
+  await expect(pub.getByTestId('employee-card')).toContainText('Collision RH');
+  await expect(pub.getByTestId('employee-card')).toContainText('RH');
+  await pub.goto('#/'); await pub.goto('#/tshirt-registration');
+  await pub.getByTestId('role-DSM').click();                       // nobody is DSM 47 → generic failure, no hint
+  await pub.getByTestId('code-input').fill('47');
+  await pub.getByTestId('pin-input').fill('47');
+  await pub.getByTestId('find-btn').click();
+  await expect(pub.getByTestId('status-verification_failed')).toBeVisible();
+  await pub.getByTestId('pin-input').fill('48');
+  await pub.getByTestId('role-RH').click();
+  await pub.getByTestId('find-btn').click();
+  await expect(pub.getByTestId('status-verification_failed')).toBeVisible();
+  expect(sql("select count(*) from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='47'")).toBe('0');
+  await ctx.close();
 });

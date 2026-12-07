@@ -4,7 +4,7 @@ import { AdminTitle } from '../../components/AdminLayout';
 import { useAdmin } from '../../components/ProtectedRoute';
 import { Alert, Modal, Spinner, StatusAlert } from '../../components/Ui';
 import { downloadTemplate, exportPins, parseEmployeeFile } from '../../services/excelService';
-import { generatePins, importEmployees, verificationStats } from '../../services/adminService';
+import { generatePins, importEmployees, setPinsToCode, verificationStats } from '../../services/adminService';
 import { useAdminData } from './useAdminData';
 
 const ACTION_LABEL = { insert: 'New', update: 'Update', unchanged: '—', skip_new: 'Skipped (new)', skip_update: 'Skipped (update)' };
@@ -166,9 +166,11 @@ function PinModal({ open, onClose }) {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
   const [err, setErr] = useState(null);
+  const [useCode, setUseCode] = useState(false);
   const run = async () => {
     setBusy(true); setErr(null);
     try {
+      if (useCode) { setRes(await setPinsToCode(onlyMissing)); return; }
       const rows = await generatePins(onlyMissing);
       setRes(rows.length);
       if (rows.length) await exportPins(rows);
@@ -177,12 +179,14 @@ function PinModal({ open, onClose }) {
   return (
     <Modal open={open} onClose={() => { setRes(null); onClose(); }} title="Generate verification PINs"
       footer={<><button type="button" className="btn btn-secondary" onClick={() => { setRes(null); onClose(); }}>Close</button>
-        <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>{busy ? <Spinner label="Generating…" className="text-white" /> : 'Generate & download'}</button></>}>
+        <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>{busy ? <Spinner label="Generating…" className="text-white" /> : (useCode ? 'Set PINs to codes' : 'Generate & download')}</button></>}>
       <div className="space-y-3 text-sm">
         <label className="flex items-start gap-2"><input type="radio" checked={onlyMissing} onChange={() => setOnlyMissing(true)} className="mt-1 accent-[#007EA7]" /> Only for active employees who do not have a PIN yet</label>
         <label className="flex items-start gap-2"><input type="radio" checked={!onlyMissing} onChange={() => setOnlyMissing(false)} className="mt-1 accent-[#007EA7]" /> Re-generate for ALL active employees (old PINs stop working)</label>
-        <Alert tone="warning">The downloaded Excel file is the only copy of the PINs. Keep it private and do not upload it to GitHub.</Alert>
-        {res !== null && <Alert tone="success" title={`${res} PIN(s) generated`}>{res ? 'The Excel file has been downloaded.' : 'Everyone already has a PIN.'}</Alert>}
+        <label className="flex items-start gap-2 rounded-xl bg-sky p-3"><input type="checkbox" checked={useCode} onChange={(e) => { setUseCode(e.target.checked); setRes(null); }} className="mt-1 accent-[#007EA7]" data-testid="pin-use-code" />
+          <span><b>Use each person’s own code as their PIN</b> (no random PIN, no file). Easy to remember but weaker: anyone who knows a colleague’s code can open that colleague’s record.</span></label>
+        {!useCode && <Alert tone="warning">The downloaded Excel file is the only copy of the PINs. Keep it private and do not upload it to GitHub.</Alert>}
+        {res !== null && <Alert tone="success" title={useCode ? `${res} PIN(s) set to the employee code` : `${res} PIN(s) generated`}>{useCode ? 'Employees now enter their own code as the PIN.' : res ? 'The Excel file has been downloaded.' : 'Everyone already has a PIN.'}</Alert>}
         {err && <StatusAlert code={err} />}
       </div>
     </Modal>
