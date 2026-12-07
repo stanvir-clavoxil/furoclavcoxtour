@@ -73,7 +73,7 @@ export default function TshirtRegistration() {
         <section aria-label="T-shirt design" className="card p-4 sm:p-5 h-fit lg:sticky lg:top-24">
           <div className="relative">
             <AssetImage src={s.assets.tshirt} alt="Approved Furoclav Beach Wave Polo mockup (front and back)"
-                        placeholder="Design image coming soon" aspect="aspect-[4/3]" testId="tshirt-image" />
+                        placeholder="Design image coming soon" aspect="aspect-[3/2]" testId="tshirt-image" />
             <button type="button" onClick={() => setZoom(true)} className="btn btn-secondary absolute bottom-3 right-3 min-h-[40px] py-2 bg-white/95">
               <Expand className="h-4 w-4" aria-hidden="true" /> Enlarge
             </button>
@@ -213,8 +213,8 @@ export default function TshirtRegistration() {
 
       <Modal open={zoom} onClose={() => setZoom(false)} title="Furoclav Beach Wave Polo" wide>
         <div className="max-h-[75vh] overflow-auto">
-          <AssetImage src={s.assets.tshirt} alt="Approved Furoclav Beach Wave Polo mockup, front and back, enlarged"
-                      placeholder="Design image coming soon" aspect="aspect-[4/3]" />
+          <AssetImage src={s.assets.tshirtFull || s.assets.tshirt} alt="Approved Furoclav Beach Wave Polo mockup, front and back, enlarged"
+                      placeholder="Design image coming soon" aspect="aspect-[3/2]" />
         </div>
       </Modal>
     </>

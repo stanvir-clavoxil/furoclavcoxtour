@@ -1,16 +1,12 @@
-# Approved campaign assets go here
+# Approved campaign assets
 
-Place the three APPROVED files here, with these exact names:
+These are the approved files, used exactly as supplied (not redrawn, cropped or recoloured).
 
-| File | Used by | Requirement |
+| File | Used by | Notes |
 |---|---|---|
-| `profile-frame.webp` | Profile Picture generator (1080 × 1080 export) | Square, with a real transparent (alpha) photo window |
-| `timeline-frame.webp` | Timeline Photo generator | Wide cover frame (about 3:1), with a real transparent photo window |
-| `tshirt-design.webp` | T-shirt page and home card | Front/back design image |
+| `profile-frame.png` | Profile Picture generator | 1254 × 1254, real alpha. Centre opening is the photo window; the four outer corners stay as the output background (white). Shipped as PNG because a lossless WebP decode was not pixel-identical to this original. |
+| `timeline-frame.png` | Timeline Photo generator | 2172 × 724 (exactly 3:1), real alpha, photo window on the right. Shipped as PNG for the same reason. |
+| `tshirt-design.webp` | Home card and T-shirt page preview | 1536 × 1024, high-quality WebP (q92) of the approved mockup, for faster loading. |
+| `tshirt-design.png` | Enlarge / zoom view | The original approved PNG, unchanged. |
 
-Do not recreate, redraw or substitute this artwork. Until a file is present, the site
-shows "Missing frame" or "Design image coming soon".
-
-After you add the files, run `npm run check-assets`. It reads the alpha channel and
-reports the transparent window of each frame. Then commit and push; GitHub Actions
-redeploys automatically.
+Do not recreate, redraw or substitute this artwork. After replacing a file, run `npm run check-assets`.

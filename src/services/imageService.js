@@ -63,9 +63,11 @@ export function analyzeAlpha(img, maxSide = 640) {
     if (a < 128) { transparent[p] = 1; tCount++; }
     if (a < 255) partial++;
   }
-  // connected components (4-neighbour) — keep the largest
+  // connected components (4-neighbour). Prefer the largest INTERIOR region
+  // (it does not touch the canvas edge) so a profile frame whose outer corners
+  // are also transparent still uses the centre opening as the photo window.
   const label = new Int32Array(w * h);
-  let best = null, cur = 0;
+  let bestAll = null, bestInterior = null, cur = 0;
   const stack = new Int32Array(w * h);
   for (let p = 0; p < w * h; p++) {
     if (!transparent[p] || label[p]) continue;
@@ -81,8 +83,12 @@ export function analyzeAlpha(img, maxSide = 640) {
       const nb = [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1];
       for (const n of nb) if (n >= 0 && transparent[n] && !label[n]) { label[n] = cur; stack[sp++] = n; }
     }
-    if (!best || area > best.area) best = { area, minX, minY, maxX, maxY };
+    const cand = { area, minX, minY, maxX, maxY };
+    if (!bestAll || area > bestAll.area) bestAll = cand;
+    const touchesEdge = minX === 0 || minY === 0 || maxX === w - 1 || maxY === h - 1;
+    if (!touchesEdge && (!bestInterior || area > bestInterior.area)) bestInterior = cand;
   }
+  const best = (bestInterior && bestInterior.area / (w * h) >= 0.01) ? bestInterior : bestAll;
   const inv = 1 / k;
   return {
     width: W, height: H,

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
-import { FIX, SHOTS, expectPixel, imageSize, near, useTestFrames } from './helpers.js';
+import { FIX, SHOTS, expectPixel, imageSize, near, useTestFrames, hideApprovedFrames } from './helpers.js';
 
 const GREEN = [0, 200, 0], YELLOW = [255, 220, 0], MAGENTA = [255, 0, 255], BLUE = [20, 40, 200], WHITE = [255, 255, 255];
 const photo = path.join(FIX, 'photo-test.jpg');
@@ -145,7 +145,8 @@ test.describe('profile picture generator', () => {
   });
 });
 
-test('missing frame: clear message, upload disabled (real assets not yet supplied)', async ({ page }) => {
+test('missing frame: clear message, upload disabled when the frame file cannot be loaded', async ({ page }) => {
+  await hideApprovedFrames(page);
   await page.goto('#/profile-picture');
   await expect(page.getByTestId('frame-error')).toBeVisible();
   await expect(page.getByTestId('status-missing_frame')).toContainText('Missing frame');
@@ -192,4 +193,60 @@ test.describe('timeline photo generator', () => {
     await page.getByTestId('photo-input').setInputFiles(photo);
     await expect(page.getByTestId('crop-warning')).toBeVisible();
   });
+});
+
+// ---- approved (shipped) artwork, no route interception ----
+test.describe('approved campaign frames', () => {
+  test('profile: original export is 1254×1254; photo only in the centre opening, not the outer corners', async ({ page }, info) => {
+    await page.goto('#/profile-picture');
+    await expect(page.getByTestId('upload-cta')).toBeVisible();
+    await page.getByTestId('photo-input').setInputFiles(photo);
+    await page.getByTestId('output-select').selectOption('original');
+    const orig = await download(page, info, 'approved-profile-original.png');
+    expect(imageSize(orig.buf)).toEqual({ type: 'png', w: 1254, h: 1254 });
+    // outer corners must stay background (white), never the test photo
+    for (const [x, y] of [[8, 8], [1245, 8], [8, 1245], [1245, 1245]]) {
+      const px = await rawPixel(orig.buf, x, y);
+      expect(near(px, [...WHITE, 255], 20), `corner ${x},${y} = ${px}`).toBe(true);
+      expect(near(px, [...GREEN, 255], 80)).toBe(false);
+      expect(near(px, [...YELLOW, 255], 80)).toBe(false);
+    }
+    // centre of the interior opening (bbox ~169,208,876×725) shows the photo
+    const mid = await rawPixel(orig.buf, 400, 570);
+    expect(near(mid, [...GREEN, 255]) || near(mid, [...YELLOW, 255]), `centre ${mid}`).toBe(true);
+    await page.getByTestId('output-select').selectOption('1080');
+    const fb = await download(page, info, 'approved-profile-1080.png');
+    expect(imageSize(fb.buf)).toEqual({ type: 'png', w: 1080, h: 1080 });
+  });
+
+  test('timeline: original export is 2172×724; photo only in the right-side opening', async ({ page }, info) => {
+    await page.goto('#/timeline-photo');
+    await expect(page.getByTestId('upload-cta')).toBeVisible();
+    await page.getByTestId('photo-input').setInputFiles(photo);
+    const orig = await download(page, info, 'approved-timeline-original.png');
+    expect(imageSize(orig.buf)).toEqual({ type: 'png', w: 2172, h: 724 });
+    // left-side artwork must not show the test photo
+    const left = await rawPixel(orig.buf, 400, 360);
+    expect(near(left, [...GREEN, 255], 80)).toBe(false);
+    expect(near(left, [...YELLOW, 255], 80)).toBe(false);
+    // default fill places the photo in the right-side window (~x1403–2170)
+    const win = await rawPixel(orig.buf, 1786, 360);
+    expect(near(win, [...GREEN, 255]) || near(win, [...YELLOW, 255]), `window ${win}`).toBe(true);
+  });
+});
+
+test('write sample profile and timeline exports for review (desktop)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one sample set is enough');
+  const samplePhoto = path.join(path.dirname(FIX), 'sample-photo.jpg');
+  await page.goto('#/profile-picture');
+  await page.getByTestId('photo-input').setInputFiles(samplePhoto);
+  await page.getByTestId('output-select').selectOption('original');
+  const profile = await download(page, info, 'sample-profile.png');
+  writeFileSync(path.join(SHOTS, 'sample-profile.png'), profile.buf);
+  await page.goto('#/timeline-photo');
+  await page.getByTestId('photo-input').setInputFiles(samplePhoto);
+  const timeline = await download(page, info, 'sample-timeline.png');
+  writeFileSync(path.join(SHOTS, 'sample-timeline.png'), timeline.buf);
+  expect(imageSize(profile.buf)).toEqual({ type: 'png', w: 1254, h: 1254 });
+  expect(imageSize(timeline.buf)).toEqual({ type: 'png', w: 2172, h: 724 });
 });

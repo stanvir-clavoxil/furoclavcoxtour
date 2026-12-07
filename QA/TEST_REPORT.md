@@ -117,3 +117,14 @@ Checked on 7 Dec 2026 with `node scripts/live-check.mjs` (Chromium at mobile 390
 - No horizontal overflow and no JavaScript errors.
 - The only 404s are the 3 approved asset files, which have not been supplied yet.
 - `templates/Furoclav_Employee_Master_Template.xlsx` returns 200.
+
+## Update — 7 December 2026, ~15:30 BST (UTC+6)
+
+Approved artwork is now shipped (PNG for the two frames, because a lossless WebP decode was not pixel-identical to the originals; T-shirt mockup as original PNG plus a q92 WebP preview).
+
+| Suite | Result |
+|---|---|
+| `npm run check-assets` | ✅ all 3 OK (profile 1254×1254, window x=169 y=208 w=877 h=725; timeline 2172×724, window x=1403 y=2 w=766 h=690, on the right; t-shirt 1536×1024, no alpha required) |
+| UI Playwright (unconfigured backend build) | ✅ **104 passed**, 7 skipped by design (touch/mouse/desktop-only variants) |
+| Sample exports (synthetic gradient + sun/wave, real editor export path) | `qa-shots/sample-profile.png` (1254×1254), `qa-shots/sample-timeline.png` (2172×724) |
+

@@ -61,11 +61,11 @@ export default function Home() {
             image={s.assets.profileFrame} imageAlt="Approved Furoclav circular profile frame" placeholder="Profile frame coming soon" />
           <CampaignCard number="02" testId="card-timeline" Icon={PanelsTopLeft} title="Create Timeline Photo"
             description="Personalize your Facebook cover photo and celebrate with Team Furoclav."
-            to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-square"
+            to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-[3/1]"
             image={s.assets.timelineFrame} imageAlt="Approved Furoclav timeline photo frame" placeholder="Timeline frame coming soon" />
           <CampaignCard number="03" testId="card-tshirt" Icon={Shirt} title="T-shirt Size Registration"
             description="Confirm your preferred T-shirt size for the upcoming celebration."
-            to="/tshirt-registration" button="Submit My T-shirt Size"
+            to="/tshirt-registration" button="Submit My T-shirt Size" aspect="aspect-[3/2]"
             image={s.assets.tshirt} imageAlt="Approved Furoclav Beach Wave Polo mockup" placeholder="Design image coming soon" />
         </div>
       </section>

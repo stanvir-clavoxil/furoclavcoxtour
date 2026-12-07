@@ -12,10 +12,18 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+function firstExisting(rel) {
+  const base = rel.replace(/\.(webp|png)$/i, '');
+  for (const ext of ['.png', '.webp']) {
+    const f = base + ext;
+    if (existsSync(path.isAbsolute(f) ? f : path.join(root, f))) return f;
+  }
+  return rel;
+}
 const DEFAULTS = [
-  { file: 'public/assets/profile-frame.webp', kind: 'profile', needsAlpha: true },
-  { file: 'public/assets/timeline-frame.webp', kind: 'timeline', needsAlpha: true },
-  { file: 'public/assets/tshirt-design.webp', kind: 'tshirt', needsAlpha: false },
+  { file: firstExisting('public/assets/profile-frame.png'), kind: 'profile', needsAlpha: true },
+  { file: firstExisting('public/assets/timeline-frame.png'), kind: 'timeline', needsAlpha: true },
+  { file: firstExisting('public/assets/tshirt-design.webp'), kind: 'tshirt', needsAlpha: false },
 ];
 
 async function analyze(file) {
@@ -33,9 +41,9 @@ async function analyze(file) {
     if (a < 255) partial++;
     if (a === 255 && data[p * 4] < 12 && data[p * 4 + 1] < 12 && data[p * 4 + 2] < 12) blackOpaque++;
   }
-  // largest 4-connected transparent component
+  // largest 4-connected transparent component, preferring an interior (non-edge) window
   const lab = new Int32Array(w * h); const st = new Int32Array(w * h);
-  let best = null, id = 0, comps = 0;
+  let bestAll = null, bestInterior = null, id = 0, comps = 0;
   for (let p = 0; p < w * h; p++) {
     if (!tr[p] || lab[p]) continue;
     id++; comps++;
@@ -46,8 +54,12 @@ async function analyze(file) {
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       for (const n of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) if (n >= 0 && tr[n] && !lab[n]) { lab[n] = id; st[sp++] = n; }
     }
-    if (!best || area > best.area) best = { area, x0, y0, x1, y1 };
+    const cand = { area, x0, y0, x1, y1 };
+    if (!bestAll || area > bestAll.area) bestAll = cand;
+    const edge = x0 === 0 || y0 === 0 || x1 === w - 1 || y1 === h - 1;
+    if (!edge && (!bestInterior || area > bestInterior.area)) bestInterior = cand;
   }
+  const best = (bestInterior && bestInterior.area / (w * h) >= 0.01) ? bestInterior : bestAll;
   const inv = 1 / k;
   return {
     format: meta.format, width: W, height: H, aspect: +(W / H).toFixed(3), hasAlphaChannel: !!meta.hasAlpha,

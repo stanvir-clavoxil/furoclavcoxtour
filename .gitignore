@@ -29,3 +29,7 @@ Thumbs.db
 *.log
 dist-e2e/
 .supabase_project_url
+
+tmp-frames/
+scripts/convert-approved-assets.mjs
+scripts/analyze-frames.mjs

@@ -15,7 +15,7 @@ const ROUTES = [
   ['not-found', '#/does-not-exist', 'Page not found'],
 ];
 
-test.describe('every route renders (backend not configured, approved assets not yet supplied)', () => {
+test.describe('every route renders (backend not configured in this build)', () => {
   for (const [name, hash, text] of ROUTES) {
     test(`route ${name}`, async ({ page }, info) => {
       const errors = [];
@@ -32,7 +32,7 @@ test.describe('every route renders (backend not configured, approved assets not 
   }
 });
 
-test('homepage: hero text, three module cards, footer, missing-asset placeholders', async ({ page }) => {
+test('homepage: hero text, three module cards, footer, and approved artwork', async ({ page }) => {
   await page.goto('#/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('We Are Coming to Celebrate!');
   await expect(page.getByText('14–15 December 2026').first()).toBeVisible();
@@ -40,10 +40,11 @@ test('homepage: hero text, three module cards, footer, missing-asset placeholder
   for (const [id, btn] of [['card-profile', 'Create My Profile Picture'], ['card-timeline', 'Create My Timeline Photo'], ['card-tshirt', 'Submit My T-shirt Size']]) {
     const card = page.getByTestId(id);
     await expect(card.getByRole('link', { name: btn })).toBeVisible();
+    await expect(card.locator('img')).toBeVisible();
   }
-  await expect(page.getByText('Profile frame coming soon')).toBeVisible();
-  await expect(page.getByText('Timeline frame coming soon')).toBeVisible();
-  await expect(page.getByText('Design image coming soon')).toBeVisible();
+  await expect(page.getByText('Profile frame coming soon')).toHaveCount(0);
+  await expect(page.getByText('Timeline frame coming soon')).toHaveCount(0);
+  await expect(page.getByText('Design image coming soon')).toHaveCount(0);
   const footer = page.locator('footer');
   for (const t of ['Furoclav Celebration 2026', '14–15 December 2026', 'Cox’s Bazar, Bangladesh', 'Privacy Policy', 'Admin Login', '©']) await expect(footer.getByText(t).first()).toBeVisible();
 });

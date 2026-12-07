@@ -12,9 +12,11 @@ export const isBackendConfigured =
 export const asset = (path) => `${env.BASE_URL}${path.replace(/^\//, '')}`;
 
 export const DEFAULT_ASSETS = {
-  profileFrame: asset('assets/profile-frame.webp'),
-  timelineFrame: asset('assets/timeline-frame.webp'),
+  profileFrame: asset('assets/profile-frame.png'),
+  timelineFrame: asset('assets/timeline-frame.png'),
   tshirt: asset('assets/tshirt-design.webp'),
+  // Full-resolution PNG for the enlarge/zoom view.
+  tshirtFull: asset('assets/tshirt-design.png'),
 };
 
 // Campaign defaults (used until/unless the database provides settings).

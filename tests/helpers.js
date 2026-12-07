@@ -5,10 +5,19 @@ import { readFileSync } from 'node:fs';
 export const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'generated');
 export const SHOTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'qa-shots');
 
-// Serve synthetic test frames in place of the (not yet supplied) approved assets.
+// Serve synthetic test frames in place of the approved assets (png or webp paths).
 export async function useTestFrames(page, { profile = 'profile-frame-test.webp', timeline = 'timeline-frame-test.webp' } = {}) {
-  await page.route('**/assets/profile-frame.webp', (r) => r.fulfill({ body: readFileSync(path.join(FIX, profile)), contentType: profile.endsWith('png') ? 'image/png' : 'image/webp' }));
-  await page.route('**/assets/timeline-frame.webp', (r) => r.fulfill({ body: readFileSync(path.join(FIX, timeline)), contentType: 'image/webp' }));
+  const type = (f) => (f.endsWith('png') ? 'image/png' : 'image/webp');
+  const fulfill = (file) => (r) => r.fulfill({ body: readFileSync(path.join(FIX, file)), contentType: type(file) });
+  await page.route('**/assets/profile-frame.png', fulfill(profile));
+  await page.route('**/assets/profile-frame.webp', fulfill(profile));
+  await page.route('**/assets/timeline-frame.png', fulfill(timeline));
+  await page.route('**/assets/timeline-frame.webp', fulfill(timeline));
+}
+
+export async function hideApprovedFrames(page) {
+  await page.route('**/assets/profile-frame.*', (r) => r.abort());
+  await page.route('**/assets/timeline-frame.*', (r) => r.abort());
 }
 
 export async function pixel(page, x, y, selector = '[data-testid="preview-canvas"]') {
