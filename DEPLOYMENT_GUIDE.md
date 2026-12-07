@@ -81,7 +81,7 @@ The project ZIP / GitHub repository has a folder called `supabase/migrations` wi
 3. Send me both values in chat. **Do not send** the `service_role` / `secret` key.
 
 I will then:
-* save them as GitHub repository variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`),
+* add them to the website build (they are public values),
 * redeploy the website,
 * test the admin login with you, and test the full registration flow.
 
@@ -169,4 +169,4 @@ npx supabase functions deploy admin-users
 npx supabase secrets set ALLOWED_ORIGINS=https://stanvir-clavoxil.github.io
 ```
 
-Then set the GitHub repository variable `VITE_REGISTRATION_VIA` = `edge` and redeploy.
+Then tell me, and I will rebuild the site with `VITE_REGISTRATION_VIA=edge`.
