@@ -99,3 +99,21 @@ Date: 7 December 2026 (BST, UTC+6). Every test was run on the build box. All tes
 
 ## Screenshots
 Saved in `qa-shots/`. Images are git-ignored; they are included in the source ZIP.
+
+## Live site verification (GitHub Pages, gh-pages branch)
+Checked on 7 Dec 2026 with `node scripts/live-check.mjs` (Chromium at mobile 390×844 and desktop 1440×900) against https://stanvir-clavoxil.github.io/furoclavcoxtour/:
+
+| Route | HTTP | Renders |
+|---|---|---|
+| `/` (home) | 200 | ✅ hero, BST countdown, 3 module cards |
+| `#/profile-picture` | 200 | ✅ "Missing frame" (approved file not yet supplied) |
+| `#/timeline-photo` | 200 | ✅ "Missing frame" |
+| `#/tshirt-registration` | 200 | ✅ "Backend not yet connected" |
+| `#/privacy` | 200 | ✅ |
+| `#/admin/login` | 200 | ✅ "Backend not yet connected" notice |
+| `#/admin/reset-password`, `#/admin` | 200 | ✅ "Backend not yet connected" |
+| unknown route | 200 | ✅ "Page not found" |
+
+- No horizontal overflow and no JavaScript errors.
+- The only 404s are the 3 approved asset files, which have not been supplied yet.
+- `templates/Furoclav_Employee_Master_Template.xlsx` returns 200.
