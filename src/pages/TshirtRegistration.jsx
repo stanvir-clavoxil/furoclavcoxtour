@@ -238,7 +238,7 @@ export default function TshirtRegistration() {
 }
 
 function EmployeeDetails({ e }) {
-  const rows = [['DSM/PSO Code', e.employee_code, true], ['Full Name', e.full_name], ['Designation', e.designation], ['Region Name', e.region_name]];
+  const rows = [['Employee Code', e.employee_code, true], ['Full Name', e.full_name], ['Designation', e.designation], ['Region Name', e.region_name]];
   return (
     <dl className="divide-y divide-ocean/10 rounded-xl border border-ocean/10 bg-sky/40">
       {rows.map(([k, v, mono]) => (
