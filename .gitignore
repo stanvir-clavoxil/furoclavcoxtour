@@ -1,0 +1,30 @@
+# dependencies / build output
+node_modules/
+dist/
+.vite/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+
+# employee data — never commit spreadsheets except the blank template
+*.xlsx
+*.xls
+*.csv
+!public/templates/Furoclav_Employee_Master_Template.xlsx
+
+# test artefacts
+test-results/
+playwright-report/
+tests/fixtures/generated/
+qa-shots/*.png
+!qa-shots/README.md
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+dist-e2e/

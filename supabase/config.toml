@@ -1,0 +1,8 @@
+# Minimal Supabase CLI config for this project (used by `supabase functions deploy`).
+project_id = "furoclavcoxtour"
+
+[functions.registration]
+verify_jwt = false   # public endpoint; the function validates input itself
+
+[functions.admin-users]
+verify_jwt = true

@@ -1,0 +1,351 @@
+// FULL-STACK E2E against a local Supabase emulation (real PostgreSQL schema + RLS + RPCs via
+// PostgREST, the real `registration` Edge Function under Deno). Synthetic test data only.
+// Run with: bash tests/local-backend/run-e2e.sh
+import { test, expect, devices } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import ExcelJS from 'exceljs';
+import { FIX, SHOTS } from './helpers.js';
+import { ANON_KEY } from './local-backend/jwt.mjs';
+
+test.describe.configure({ mode: 'serial' });
+const API = 'http://localhost:54321';
+const SUPER = { email: 'super@test.invalid', password: 'Super-Pass-123!' };
+const VIEWER = { email: 'viewer@test.invalid', password: 'Viewer-Pass-123!' };
+const RANDOM = { email: 'random@test.invalid', password: 'Random-Pass-123!' };
+const sql = (q) => execFileSync('psql', ['-h', '/tmp', '-p', '54329', '-U', 'postgres', '-d', 'furo_e2e', '-At', '-c', q]).toString().trim();
+const shot = async (page, name) => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(1200); return page.screenshot({ path: path.join(SHOTS, `e2e-${name}.png`), fullPage: true, animations: 'disabled' }); };
+const PINS = {};
+
+const EMPLOYEES = [
+  ['00123', 'Test Employee One', 'PSO', 'Test Region A'],
+  ['00456', 'Test Employee Two', 'DSM', 'Test Region A'],
+  ['AB-77', 'Test Employee Three', 'PSO', 'Test Region B'],
+  ['PSO0004', 'Test Employee Four', 'PSO', 'Test Region B'],
+  ['PSO0005', 'Test Employee Five', 'PSO', 'Test Region B'],
+  ['MOB01', 'Test Mobile User', 'PSO', 'Test Region C'],
+  ['DSM-C1', 'Test Employee Seven', 'DSM', 'Test Region C'],
+];
+
+async function makeXlsx(file, rows, { numericCode } = {}) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Employee Master');
+  ws.addRow(['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Size']);
+  ws.getColumn(1).numFmt = '@';
+  rows.forEach((r) => ws.addRow([r[0], r[1], r[2], r[3], r[4] || null]));
+  if (numericCode) { const r = ws.addRow([789, 'Test Numeric Code', 'PSO', 'Test Region C', null]); r.getCell(1).numFmt = '00000'; }
+  await wb.xlsx.writeFile(file);
+  return file;
+}
+async function login(page, who) {
+  await page.goto('#/admin/login');
+  await page.getByTestId('admin-email').fill(who.email);
+  await page.getByTestId('admin-password').fill(who.password);
+  await page.getByTestId('admin-login-btn').click();
+}
+async function nav(page, label) {
+  await page.getByRole('navigation', { name: 'Admin' }).first().getByRole('link', { name: label }).click();
+}
+
+test('unauthorized: wrong password and non-admin account are refused', async ({ page }) => {
+  await login(page, { email: SUPER.email, password: 'wrong' });
+  await expect(page.getByTestId('login-error')).toContainText('Incorrect email or password');
+  await login(page, RANDOM);
+  await expect(page.getByText('Unauthorized admin access').first()).toBeVisible();
+  await page.goto('#/admin');
+  await expect(page.getByTestId('unauthorized')).toBeVisible();
+});
+
+test('admin login, empty dashboard, template download', async ({ page }, info) => {
+  await login(page, SUPER);
+  await expect(page).toHaveURL(/#\/admin$/);
+  await expect(page.getByTestId('kpi-total')).toHaveText('0');
+  await nav(page, 'Employee Master');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-template').click()]);
+  expect(dl.suggestedFilename()).toBe('Furoclav_Employee_Master_Template.xlsx');
+  const f = info.outputPath('template.xlsx'); await dl.saveAs(f);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  expect(wb.worksheets[0].getRow(1).values.slice(1)).toEqual(['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Size']);
+});
+
+test('Excel import: validation errors block import; valid file previews then saves', async ({ page }, info) => {
+  await login(page, SUPER);
+  await nav(page, 'Employee Master');
+  const bad = await makeXlsx(info.outputPath('bad.xlsx'), [...EMPLOYEES, ['00123', 'Duplicate Person', 'PSO', 'Test Region A'], ['X9', '', 'PSO', 'Test Region A'], ['X10', 'Bad Size', 'PSO', 'Test Region A', 'XS']]);
+  await page.getByTestId('master-file').setInputFiles(bad);
+  await expect(page.getByTestId('validation-errors')).toBeVisible();
+  await expect(page.getByText('Duplicate employee records')).toBeVisible();
+  await expect(page.getByText('Missing Full Name')).toBeVisible();
+  await expect(page.getByText('Invalid T-shirt size "XS"')).toBeVisible();
+  await expect(page.getByTestId('confirm-import')).toHaveCount(0);
+  expect(sql('select count(*) from employees')).toBe('0');
+
+  const good = await makeXlsx(info.outputPath('good.xlsx'), EMPLOYEES, { numericCode: true });
+  await page.getByTestId('master-file').setInputFiles(good);
+  await expect(page.getByTestId('sum-new-employees')).toHaveText('8');
+  await shot(page, 'admin-import-preview');
+  expect(sql('select count(*) from employees')).toBe('0');            // preview only
+  await page.getByTestId('confirm-import').click();
+  await expect(page.getByTestId('import-done')).toBeVisible();
+  expect(sql("select string_agg(employee_code, ',' order by employee_code) from employees")).toBe('00123,00456,00789,AB-77,DSM-C1,MOB01,PSO0004,PSO0005');
+});
+
+test('generate verification PINs (downloaded once, stored hashed)', async ({ page }, info) => {
+  await login(page, SUPER);
+  await nav(page, 'Employee Master');
+  await page.getByRole('button', { name: 'Generate PINs' }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Generate & download' }).click()]);
+  const f = info.outputPath('pins.xlsx'); await dl.saveAs(f);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  wb.worksheets[0].eachRow((r, n) => { if (n > 1) PINS[r.getCell(1).text] = r.getCell(5).text; });
+  expect(Object.keys(PINS).length).toBe(8);
+  expect(PINS['00123']).toMatch(/^\d{6}$/);
+  expect(sql("select count(*) from employee_verification where pin_hash like '$2%'")).toBe('8');
+  expect(sql(`select count(*) from audit_logs where new_value::text like '%${PINS['00123']}%'`)).toBe('0');
+});
+
+test('employee registration (PIN mode): lookup, confirm, size, review, save, duplicate', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const page = await ctx.newPage();
+  await page.goto('#/tshirt-registration');
+  await page.getByTestId('code-input').fill('00123');
+  await page.getByTestId('pin-input').fill('000000');
+  await page.getByTestId('find-btn').click();
+  await expect(page.getByTestId('status-verification_failed')).toBeVisible();
+  await page.getByTestId('code-input').fill('123');                       // leading zeros matter
+  await page.getByTestId('pin-input').fill(PINS['00123']);
+  await page.getByTestId('find-btn').click();
+  await expect(page.getByTestId('status-verification_failed')).toBeVisible();
+  await page.getByTestId('code-input').fill(' 00123 ');
+  await page.getByTestId('find-btn').click();
+  const card = page.getByTestId('employee-card');
+  await expect(card).toContainText('Test Employee One');
+  await expect(card).toContainText('PSO');
+  await expect(card).toContainText('Test Region A');
+  await expect(card.locator('input')).toHaveCount(0);                     // details are not editable
+  await page.getByTestId('yes-me').click();
+  await page.getByTestId('review-btn').click();
+  await expect(page.getByTestId('status-size_required')).toBeVisible();
+  for (const s of ['S', 'M', 'L', 'XL', 'XXL', 'XXXL']) await expect(page.getByTestId(`size-${s}`)).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('size-L').click();
+  await expect(page.getByTestId('size-L')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('review-btn').click();
+  const details = page.getByTestId('confirm-details');
+  for (const t of ['00123', 'Test Employee One', 'PSO', 'Test Region A', 'L']) await expect(details).toContainText(t);
+  await page.getByTestId('go-back').click();
+  expect(sql("select count(*) from tshirt_submissions")).toBe('0');       // nothing saved before confirmation
+  await page.getByTestId('review-btn').click();
+  await page.getByTestId('confirm-submit').click();
+  await expect(page.getByTestId('success')).toContainText('Thank you, Test Employee One!');
+  await expect(page.getByTestId('success')).toContainText('Your T-shirt size has been successfully registered.');
+  await expect(page.getByTestId('success-size')).toHaveText('L');
+  await expect(page.getByTestId('success')).toContainText('Test Region A');
+  await expect(page.getByTestId('success')).toContainText('See you at Cox’s Bazar on 14–15 December 2026!');
+  expect(sql("select t.size||'/'||t.submission_status from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='00123'")).toBe('L/submitted');
+  await shot(page, 'desktop-registration-success');
+
+  // duplicate
+  await page.goto('#/');
+  await page.goto('#/tshirt-registration');
+  await page.getByTestId('code-input').fill('00123');
+  await page.getByTestId('pin-input').fill(PINS['00123']);
+  await page.getByTestId('find-btn').click();
+  await expect(page.getByTestId('already-registered')).toContainText('Your T-shirt size has already been registered.');
+  await expect(page.getByTestId('already-registered')).toContainText('L');
+  // Excel number-formatted code kept its leading zeros
+  await page.goto('#/');
+  await page.goto('#/tshirt-registration');
+  await page.getByTestId('code-input').fill('00789');
+  await page.getByTestId('pin-input').fill(PINS['00789']);
+  await page.getByTestId('find-btn').click();
+  await expect(page.getByTestId('employee-card')).toContainText('Test Numeric Code');
+  // no client-side storage of employee data
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Test Employee|00123/);
+  await ctx.close();
+});
+
+test('mobile (390×844) registration flow', async ({ browser }) => {
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL: test.info().project.use.baseURL });
+  const page = await ctx.newPage();
+  await page.goto('#/tshirt-registration');
+  await page.getByTestId('code-input').fill('MOB01');
+  await page.getByTestId('pin-input').fill(PINS.MOB01);
+  await page.getByTestId('find-btn').tap();
+  await page.getByTestId('yes-me').tap();
+  await page.getByTestId('size-XXL').tap();
+  await shot(page, 'mobile-size-selected');
+  await page.getByTestId('review-btn').tap();
+  await shot(page, 'mobile-confirm-dialog');
+  await page.getByTestId('confirm-submit').tap();
+  await expect(page.getByTestId('success-size')).toHaveText('XXL');
+  await shot(page, 'mobile-registration-success');
+  await ctx.close();
+});
+
+test('simultaneous submissions through the public API save exactly one row', async ({ request }) => {
+  const calls = Array.from({ length: 12 }, (_, i) => request.post(`${API}/rest/v1/rpc/submit_tshirt_size`, {
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, 'x-test-ip': `10.20.0.${i}` },
+    data: { p_code: 'PSO0005', p_size: ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'][i % 6], p_pin: PINS.PSO0005 },
+  }).then((r) => r.json()));
+  const res = await Promise.all(calls);
+  expect(res.filter((r) => r.status === 'ok').length).toBe(1);
+  expect(res.filter((r) => r.status === 'duplicate').length).toBe(11);
+  expect(sql("select count(*) from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='PSO0005'")).toBe('1');
+});
+
+test('anonymous API cannot read or modify tables directly', async ({ request }) => {
+  const h = { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` };
+  for (const t of ['employees', 'tshirt_submissions', 'v_employee_master', 'audit_logs', 'employee_verification', 'admin_profiles']) {
+    const r = await request.get(`${API}/rest/v1/${t}?select=*`, { headers: h });
+    expect([401, 403]).toContain(r.status());
+  }
+  const del = await request.delete(`${API}/rest/v1/tshirt_submissions?id=not.is.null`, { headers: h });
+  expect([401, 403]).toContain(del.status());
+  const imp = await request.post(`${API}/rest/v1/rpc/admin_import_employees`, { headers: h, data: { p_rows: [], p_options: {} } });
+  expect([401, 403]).toContain(imp.status());
+});
+
+test('Edge Function `registration`: lookup/submit with real client IP rate limiting', async ({ request }) => {
+  const fn = (data, ip) => request.post(`${API}/functions/v1/registration`, { headers: { 'x-test-ip': ip, Origin: 'http://localhost:4174' }, data }).then((r) => r.json());
+  expect((await fn({ action: 'lookup', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.1')).employee.full_name).toBe('Test Employee Three');
+  expect((await fn({ action: 'lookup', code: 'AB-77', pin: '999999' }, '10.30.0.1')).status).toBe('verification_failed');
+  expect((await fn({ action: 'submit', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.1')).status).toBe('size_required');
+  expect((await fn({ action: 'submit', code: 'AB-77', pin: PINS['AB-77'], size: 'M' }, '10.30.0.1')).status).toBe('ok');
+  let limited = 0;
+  for (let i = 0; i < 42; i++) if ((await fn({ action: 'lookup', code: `NOPE${i}`, pin: '1234' }, '10.30.0.99')).status === 'rate_limited') limited++;
+  expect(limited).toBeGreaterThanOrEqual(1);
+  expect((await fn({ action: 'lookup', code: 'AB-77', pin: PINS['AB-77'] }, '10.30.0.2')).status).toBe('ok'); // other device unaffected
+});
+
+test('dashboard, reports and submissions reflect the database; admin correction is audited', async ({ page }) => {
+  await login(page, SUPER);
+  await expect(page.getByTestId('kpi-total')).toHaveText('8');
+  await expect(page.getByTestId('kpi-submitted')).toHaveText('4');      // 00123 L, MOB01 XXL, PSO0005 one, AB-77 M
+  await expect(page.getByTestId('kpi-pending')).toHaveText('4');
+  await expect(page.getByTestId('kpi-dsm')).toHaveText('2');
+  await expect(page.getByTestId('kpi-pso')).toHaveText('6');
+  await expect(page.getByTestId('kpi-pct')).toHaveText('50.0%');
+  await expect(page.getByTestId('region-table')).toContainText('Test Region A');
+  await shot(page, 'admin-dashboard');
+
+  await nav(page, 'Size-wise Reports');
+  await expect(page.getByTestId('size-grand-total')).toHaveText('4');
+  await nav(page, 'Region-wise Reports');
+  await expect(page.getByTestId('matrix-region_name')).toContainText('Test Region C');
+
+  await nav(page, 'T-shirt Submissions');
+  await page.getByTestId('filter-code').fill('00123');
+  await expect(page.getByTestId('row-count')).toHaveText(/^1 of 8/);
+  await page.getByTestId('edit-size-00123').click();
+  await page.getByTestId('size-XL').click();
+  await page.getByPlaceholder('e.g. Employee requested change by phone').fill('Employee asked by phone');
+  await page.getByTestId('save-size').click();
+  await expect(page.getByTestId('admin-toast')).toContainText('saved as XL');
+  expect(sql("select t.size||'/'||t.submission_status from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='00123'")).toBe('XL/admin_corrected');
+  await page.getByTestId('filter-code').fill('');
+  await page.getByTestId('filter-status').selectOption('Pending');
+  await expect(page.getByTestId('row-count')).toHaveText(/^4 of 8/);
+  await shot(page, 'admin-submissions');
+
+  await nav(page, 'Audit Logs');
+  await expect(page.getByTestId('audit-table')).toContainText('size corrected');
+  await expect(page.getByTestId('audit-table')).toContainText('size L → XL');
+  await expect(page.getByTestId('audit-table')).toContainText('Employee asked by phone');
+  await expect(page.getByTestId('audit-table')).toContainText('Employee (public form)');
+});
+
+test('Excel export: 7 formatted sheets from live data', async ({ page }, info) => {
+  await login(page, SUPER);
+  await nav(page, 'Excel Export');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-workbook').click()]);
+  expect(dl.suggestedFilename()).toBe('Furoclav_Tshirt_Size_2026.xlsx');
+  const f = info.outputPath('export.xlsx'); await dl.saveAs(f);
+  await expect(page.getByTestId('export-ok')).toBeVisible();
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['Complete Master', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log']);
+  const m = wb.getWorksheet('Complete Master');
+  expect(m.getRow(1).values.slice(1)).toEqual(['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Size']);
+  expect(m.columnCount).toBe(5);
+  expect(m.rowCount).toBe(9);
+  const r123 = m.getRows(2, 8).find((r) => r.getCell(1).value === '00123');
+  expect(typeof r123.getCell(1).value).toBe('string');
+  expect(r123.getCell(5).value).toBe('XL');
+  const pendingRow = m.getRows(2, 8).find((r) => r.getCell(1).value === 'PSO0004');
+  expect(pendingRow.getCell(5).value ?? null).toBe(null);               // pending → blank size
+  expect(m.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
+  expect(m.autoFilter).toBeTruthy();
+  expect(m.getRow(1).getCell(1).fill.fgColor.argb).toBe('FF007EA7');
+  expect(m.getRow(1).font.bold).toBe(true);
+  const sz = wb.getWorksheet('Size Summary');
+  expect(sz.getRow(8).getCell(1).value).toBe('Grand Total');
+  expect(sz.getRow(8).getCell(2).value.result).toBe(4);
+  expect(wb.getWorksheet('Pending Employees').rowCount).toBe(5);
+  expect(wb.getWorksheet('Region-wise Summary').getRow(1).values.slice(1)).toEqual(['Region', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'Total Submitted', 'Pending']);
+  expect(wb.getWorksheet('Designation-wise Summary').getRow(1).values.slice(1)).toEqual(['Designation', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'Total']);
+  const log = wb.getWorksheet('Submission Log');
+  const logText = log.getRows(2, log.rowCount - 1).map((r) => r.values.join('|')).join('\n');
+  expect(logText).toMatch(/00123.*submitted L[\s\S]*L → XL \(admin\) — Employee asked by phone/);
+  expect(logText).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} BST/);
+  expect(sql("select count(*) from audit_logs where action_type='excel_export'")).toBe('1');
+  await shot(page, 'admin-export');
+});
+
+test('settings: registration closed / code-only mode / size chart message', async ({ page, browser }) => {
+  await login(page, SUPER);
+  await nav(page, 'Campaign Settings');
+  await page.getByTestId('toggle-registration').uncheck();
+  await page.getByTestId('save-settings').click();
+  await expect(page.getByTestId('settings-msg')).toHaveText('Settings saved');
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const pub = await ctx.newPage();
+  await pub.goto('#/tshirt-registration');
+  await expect(pub.getByTestId('status-registration_closed')).toBeVisible();
+  await expect(pub.getByTestId('find-btn')).toBeDisabled();
+
+  await page.getByTestId('toggle-registration').check();
+  await page.getByTestId('verification-mode').selectOption('none');
+  await page.getByTestId('save-settings').click();
+  await expect(page.getByTestId('settings-msg')).toHaveText('Settings saved');
+  await pub.goto('#/');
+  await pub.goto('#/tshirt-registration');
+  await pub.reload();
+  await expect(pub.getByTestId('pin-input')).toHaveCount(0);
+  await pub.getByTestId('code-input').fill('NOBODY1');
+  await pub.getByTestId('find-btn').click();
+  await expect(pub.getByTestId('status-not_found')).toContainText('Employee not found');
+  await page.getByTestId('verification-mode').selectOption('pin');
+  await page.getByTestId('save-settings').click();
+  await expect(page.getByTestId('settings-msg')).toHaveText('Settings saved');
+  expect(sql("select count(*) from audit_logs where action_type='settings_updated'")).toBe('3');
+  await ctx.close();
+});
+
+test('frame management: rejects a frame without transparency, accepts a real one, restore default', async ({ page }) => {
+  await login(page, SUPER);
+  await nav(page, 'Frame Management');
+  const input = page.locator('input[type=file]').first();
+  await input.setInputFiles(path.join(FIX, 'opaque-frame-test.png'));
+  await expect(page.getByText('Rejected: this image has no transparent area')).toBeVisible();
+  await input.setInputFiles(path.join(FIX, 'profile-frame-test.webp'));
+  await expect(page.getByText('Replaced and published')).toBeVisible();
+  expect(sql('select profile_frame_url from campaign_settings')).toMatch(/\/storage\/v1\/object\/public\/campaign-assets\/profile-frame-/);
+  await page.goto('#/profile-picture');
+  await page.reload();
+  await expect(page.getByTestId('upload-cta')).toBeVisible();            // frame loaded from storage + alpha verified
+  await page.goto('#/admin/frames');
+  await page.getByRole('button', { name: 'Restore approved default' }).click();
+  await expect(page.getByText('Approved default restored')).toBeVisible();
+  expect(sql('select coalesce(profile_frame_url, \'null\') from campaign_settings')).toBe('null');
+});
+
+test('viewer is read-only; logout ends the session', async ({ page }) => {
+  await login(page, VIEWER);
+  await nav(page, 'Employee Master');
+  await expect(page.getByText('Read-only access')).toBeVisible();
+  await expect(page.getByTestId('master-file')).toBeDisabled();
+  await page.getByTestId('logout').click();
+  await expect(page).toHaveURL(/#\/admin\/login$/);
+  await page.goto('#/admin');
+  await expect(page.getByTestId('unauthorized')).toBeVisible();
+});

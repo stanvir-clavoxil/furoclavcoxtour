@@ -1,0 +1,38 @@
+{
+  "name": "furoclavcoxtour",
+  "version": "1.0.0",
+  "description": "Furoclav Celebration 2026 campaign portal (React + Vite + Supabase)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "check-assets": "node scripts/check-assets.mjs",
+    "make-template": "node scripts/make-template.mjs",
+    "test": "playwright test",
+    "test:db": "bash supabase/tests/run_local_tests.sh"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "chart.js": "^4.6.3",
+    "exceljs": "^4.4.0",
+    "lucide-react": "^1.88.0",
+    "react": "^18.3.1",
+    "react-chartjs-2": "^6.0.0",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^4.7.0",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "vite": "^6.4.6"
+  },
+  "private": true
+}

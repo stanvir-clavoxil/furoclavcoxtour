@@ -1,0 +1,81 @@
+import { test, expect } from '@playwright/test';
+import path from 'node:path';
+import { SHOTS, noHorizontalOverflow, useTestFrames } from './helpers.js';
+
+const ROUTES = [
+  ['home', '#/', 'We Are Coming to Celebrate!'],
+  ['profile', '#/profile-picture', 'Facebook Profile Picture'],
+  ['timeline', '#/timeline-photo', 'Facebook Timeline Photo'],
+  ['tshirt', '#/tshirt-registration', 'T-shirt Size Registration'],
+  ['privacy', '#/privacy', 'Privacy Policy'],
+  ['admin-login', '#/admin/login', 'Admin Login'],
+  ['admin', '#/admin', 'Backend not yet connected'],
+  ['admin-submissions', '#/admin/submissions', 'Backend not yet connected'],
+  ['reset-password', '#/admin/reset-password', 'Backend not yet connected'],
+  ['not-found', '#/does-not-exist', 'Page not found'],
+];
+
+test.describe('every route renders (backend not configured, approved assets not yet supplied)', () => {
+  for (const [name, hash, text] of ROUTES) {
+    test(`route ${name}`, async ({ page }, info) => {
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(hash);
+      await expect(page.locator('main').getByText(text, { exact: false }).first()).toBeVisible();
+      expect(await noHorizontalOverflow(page)).toBe(true);
+      // refresh on a deep link must still work (HashRouter)
+      await page.reload();
+      await expect(page.locator('main').getByText(text, { exact: false }).first()).toBeVisible();
+      expect(errors).toEqual([]);
+      await page.screenshot({ path: path.join(SHOTS, `${info.project.name}-${name}.png`), fullPage: true, animations: 'disabled' });
+    });
+  }
+});
+
+test('homepage: hero text, three module cards, footer, missing-asset placeholders', async ({ page }) => {
+  await page.goto('#/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('We Are Coming to Celebrate!');
+  await expect(page.getByText('14–15 December 2026').first()).toBeVisible();
+  await expect(page.getByText('Celebrate Success. Create Memories. Together.').first()).toBeVisible();
+  for (const [id, btn] of [['card-profile', 'Create My Profile Picture'], ['card-timeline', 'Create My Timeline Photo'], ['card-tshirt', 'Submit My T-shirt Size']]) {
+    const card = page.getByTestId(id);
+    await expect(card.getByRole('link', { name: btn })).toBeVisible();
+  }
+  await expect(page.getByText('Profile frame coming soon')).toBeVisible();
+  await expect(page.getByText('Timeline frame coming soon')).toBeVisible();
+  await expect(page.getByText('Design image coming soon')).toBeVisible();
+  const footer = page.locator('footer');
+  for (const t of ['Furoclav Celebration 2026', '14–15 December 2026', 'Cox’s Bazar, Bangladesh', 'Privacy Policy', 'Admin Login', '©']) await expect(footer.getByText(t).first()).toBeVisible();
+});
+
+test('cards are horizontal on desktop and stacked on mobile', async ({ page }, info) => {
+  await page.goto('#/');
+  const boxes = await Promise.all(['card-profile', 'card-timeline', 'card-tshirt'].map((id) => page.getByTestId(id).boundingBox()));
+  if (info.project.name === 'mobile') expect(boxes[1].y).toBeGreaterThan(boxes[0].y + boxes[0].height - 1);
+  else expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(2);
+});
+
+test('navigation works (collapsible menu on mobile)', async ({ page }, info) => {
+  await page.goto('#/');
+  if (info.project.name !== 'desktop') {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.locator('#mobile-nav').getByRole('link', { name: 'Timeline Photo' }).click();
+  } else {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Timeline Photo' }).click();
+  }
+  await expect(page).toHaveURL(/#\/timeline-photo$/);
+});
+
+test('keyboard: skip link and focusable controls', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'keyboard test on desktop/tablet');
+  await page.goto('#/');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+});
+
+test('approved frames shown on homepage cards when present (synthetic test frames)', async ({ page }) => {
+  await useTestFrames(page);
+  await page.goto('#/');
+  await expect(page.getByTestId('card-profile').locator('img')).toBeVisible();
+  await expect(page.getByTestId('card-timeline').locator('img')).toBeVisible();
+});
