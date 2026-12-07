@@ -28,3 +28,4 @@ qa-shots/*.png
 Thumbs.db
 *.log
 dist-e2e/
+.supabase_project_url

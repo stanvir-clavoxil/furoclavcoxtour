@@ -22,6 +22,12 @@ begin
   create policy "campaign assets admin insert" on storage.objects for insert to authenticated
     with check (bucket_id = 'campaign-assets' and public.is_admin_writer());
 
+  -- Admin-only SELECT (needed for upsert/replace and listing). Public files are still
+  -- served through the public URL; anonymous users cannot LIST the bucket.
+  drop policy if exists "campaign assets admin select" on storage.objects;
+  create policy "campaign assets admin select" on storage.objects for select to authenticated
+    using (bucket_id = 'campaign-assets' and public.is_admin());
+
   drop policy if exists "campaign assets admin update" on storage.objects;
   create policy "campaign assets admin update" on storage.objects for update to authenticated
     using (bucket_id = 'campaign-assets' and public.is_admin_writer())
