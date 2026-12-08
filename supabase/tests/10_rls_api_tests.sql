@@ -12,7 +12,7 @@ insert into auth.users (id, email) values
   ('44444444-4444-4444-4444-444444444444', 'random@test.invalid');
 insert into public.admin_profiles (user_id, email, full_name, role) values
   ('11111111-1111-1111-1111-111111111111', 'super@test.invalid', 'Test Super', 'super_admin'),
-  ('22222222-2222-2222-2222-222222222222', 'admin@test.invalid', 'Test Admin', 'admin'),
+  ('22222222-2222-2222-2222-222222222222', 'admin@test.invalid', 'Test Admin', 'campaign_admin'),
   ('33333333-3333-3333-3333-333333333333', 'viewer@test.invalid', 'Test Viewer', 'viewer');
 
 create or replace function public.t_ok(name text) returns void language plpgsql as $$

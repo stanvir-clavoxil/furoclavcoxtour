@@ -5,6 +5,7 @@ import { AdminTitle } from '../../components/AdminLayout';
 import { Spinner, StatusAlert } from '../../components/Ui';
 import { fetchAnalytics, fetchDesignationSummary, fetchRegionSummary, fetchSizeSummary } from '../../services/adminService';
 import { useAdminData } from './useAdminData';
+import DashboardExtras from './DashboardExtras';
 import { SIZES } from '../../config';
 
 export const isDSM = (d) => /\bdsm\b/i.test(d || '');
@@ -52,6 +53,7 @@ export default function AdminDashboard() {
           </div>
         ))}
       </div>
+      <DashboardExtras />
       {total === 0 && <p className="mt-4 rounded-xl bg-white p-4 text-sm text-ink/70">No employees yet. Go to <b>Employee Master</b> to upload the employee Excel file.</p>}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">

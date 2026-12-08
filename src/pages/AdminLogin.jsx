@@ -49,7 +49,7 @@ export default function AdminLogin() {
     <div className="wave-bg min-h-[calc(100vh-4rem)] px-4 py-12">
       <div className="mx-auto max-w-md">
         <div className="text-center mb-6">
-          <Logo className="text-4xl" />
+          <Logo className="h-12 mx-auto" />
           <h1 className="mt-2 font-display text-2xl font-bold">Admin Login</h1>
           <p className="text-sm text-ink/70">Furoclav Celebration 2026 — authorised administrators only</p>
         </div>

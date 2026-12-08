@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, ClipboardList, Clock3, FileSpreadsheet, Frame, History, LayoutDashboard, LogOut, Map, Menu, Settings, Shirt, Users, X,
+  BarChart3, Camera, ClipboardList, Gift, PackageCheck, UserCog, FileText, Clock3, FileSpreadsheet, Frame, History, LayoutDashboard, LogOut, Map, Menu, Settings, Shirt, Users, X,
 } from 'lucide-react';
 import Logo from './Logo';
+import { roleLabel } from '../config';
 import { useAdmin } from './ProtectedRoute';
 import { signOut } from '../services/adminService';
 
@@ -12,16 +13,21 @@ export const ADMIN_NAV = [
   { to: '/admin/employees', label: 'Employee Master', Icon: Users },
   { to: '/admin/submissions', label: 'T-shirt Submissions', Icon: Shirt },
   { to: '/admin/pending', label: 'Pending Submissions', Icon: Clock3 },
+  { to: '/admin/photos', label: 'Employee Photos', Icon: Camera },
+  { to: '/admin/raffle', label: 'Grand Raffle Draw', Icon: Gift },
+  { to: '/admin/gifts', label: 'Gift Collection', Icon: PackageCheck },
   { to: '/admin/reports/region', label: 'Region-wise Reports', Icon: Map },
   { to: '/admin/reports/size', label: 'Size-wise Reports', Icon: BarChart3 },
+  { to: '/admin/reports', label: 'Reports (Excel)', Icon: FileText, end: true },
   { to: '/admin/export', label: 'Excel Export', Icon: FileSpreadsheet },
-  { to: '/admin/settings', label: 'Campaign Settings', Icon: Settings },
-  { to: '/admin/frames', label: 'Frame Management', Icon: Frame },
+  { to: '/admin/settings', label: 'Campaign Settings', Icon: Settings, write: true },
+  { to: '/admin/frames', label: 'Campaign Assets', Icon: Frame, write: true },
+  { to: '/admin/users', label: 'Users & Roles', Icon: UserCog, superOnly: true },
   { to: '/admin/audit', label: 'Audit Logs', Icon: History },
 ];
 
 export default function AdminLayout() {
-  const { profile } = useAdmin();
+  const { profile, canWrite, isSuper } = useAdmin();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
@@ -32,8 +38,8 @@ export default function AdminLayout() {
 
   const Sidebar = (
     <nav aria-label="Admin" className="flex h-full flex-col gap-1 p-3">
-      <div className="px-3 py-4"><Logo light className="text-2xl" /><p className="mt-1 text-xs uppercase tracking-[0.18em] text-white/70">Admin portal</p></div>
-      {ADMIN_NAV.map(({ to, label, Icon, end }) => (
+      <div className="px-3 py-4"><Logo onDark className="h-9" testId="admin-logo" /><p className="mt-1 text-xs uppercase tracking-[0.18em] text-white/70">Admin portal</p></div>
+      {ADMIN_NAV.filter((n) => (!n.write || canWrite) && (!n.superOnly || isSuper)).map(({ to, label, Icon, end }) => (
         <NavLink key={to} to={to} end={end} className={item}><Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}</NavLink>
       ))}
       <button type="button" onClick={logout} className="mt-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/85 hover:bg-white/10" data-testid="logout">
@@ -41,7 +47,7 @@ export default function AdminLayout() {
       </button>
       <div className="mt-auto rounded-lg bg-white/10 px-3 py-3 text-xs text-white/85">
         <p className="font-semibold text-white truncate">{profile.full_name || profile.email}</p>
-        <p className="capitalize">{profile.role.replace('_', ' ')}</p>
+        <p className="capitalize">{roleLabel(profile.role)}</p>
       </div>
     </nav>
   );

@@ -12,9 +12,13 @@ $P -d $DB >/dev/null <<'SQL'
 insert into auth.users (id, email) values
  ('11111111-1111-1111-1111-111111111111','super@test.invalid'),
  ('33333333-3333-3333-3333-333333333333','viewer@test.invalid'),
- ('44444444-4444-4444-4444-444444444444','random@test.invalid');
+ ('44444444-4444-4444-4444-444444444444','random@test.invalid'),
+ ('55555555-5555-5555-5555-555555555555','operator@test.invalid'),
+ ('66666666-6666-6666-6666-666666666666','gifts@test.invalid');
 insert into public.admin_profiles (user_id, email, full_name, role) values
  ('11111111-1111-1111-1111-111111111111','super@test.invalid','Test Super Admin','super_admin'),
- ('33333333-3333-3333-3333-333333333333','viewer@test.invalid','Test Viewer','viewer');
+ ('33333333-3333-3333-3333-333333333333','viewer@test.invalid','Test Viewer','viewer'),
+ ('55555555-5555-5555-5555-555555555555','operator@test.invalid','Test Raffle Operator','raffle_operator'),
+ ('66666666-6666-6666-6666-666666666666','gifts@test.invalid','Test Gift Coordinator','gift_coordinator');
 SQL
 echo "E2E database $DB ready"

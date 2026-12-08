@@ -14,7 +14,7 @@ import { ANON_KEY, JWT_SECRET, SERVICE_KEY, sign, verify } from './jwt.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const PORT = Number(process.env.BACKEND_PORT || 54321);
-const PGRST_PORT = 54330, DENO_PORT = 54331;
+const PGRST_PORT = 54330, DENO_PORT = 54331, PHOTO_PORT = 54332;
 const DB = process.env.E2E_DB || 'furo_e2e';
 const ORIGIN = process.env.E2E_ORIGIN || 'http://localhost:4174';
 
@@ -22,6 +22,8 @@ export const USERS = {
   'super@test.invalid': { id: '11111111-1111-1111-1111-111111111111', password: 'Super-Pass-123!' },
   'viewer@test.invalid': { id: '33333333-3333-3333-3333-333333333333', password: 'Viewer-Pass-123!' },
   'random@test.invalid': { id: '44444444-4444-4444-4444-444444444444', password: 'Random-Pass-123!' },
+  'operator@test.invalid': { id: '55555555-5555-5555-5555-555555555555', password: 'Operator-Pass-123!' },
+  'gifts@test.invalid': { id: '66666666-6666-6666-6666-666666666666', password: 'Gifts-Pass-123!' },
 };
 
 // ---- PostgREST
@@ -38,10 +40,16 @@ const deno = spawn(process.env.DENO_BIN || '/tmp/denobin/deno', ['run', '--allow
   stdio: 'inherit',
   env: { ...process.env, SUPABASE_URL: `http://localhost:${PORT}`, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, ALLOWED_ORIGINS: ORIGIN, PORT: String(DENO_PORT) },
 });
-process.on('exit', () => { pgrst.kill(); deno.kill(); });
+const denoPhoto = spawn(process.env.DENO_BIN || '/tmp/denobin/deno', ['run', '--allow-net', '--allow-env', '--allow-read', path.join(here, 'deno-wrapper.ts')], {
+  stdio: 'inherit',
+  env: { ...process.env, FN: 'employee-photo', SUPABASE_URL: `http://localhost:${PORT}`, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, ALLOWED_ORIGINS: ORIGIN, PORT: String(PHOTO_PORT) },
+});
+process.on('exit', () => { pgrst.kill(); deno.kill(); denoPhoto.kill(); });
 ['SIGINT', 'SIGTERM'].forEach((s) => process.on(s, () => process.exit(0)));
 
 const storage = new Map();
+const signed = new Map();
+export const objectCount = (prefix) => [...storage.keys()].filter((k) => k.startsWith(prefix)).length;
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': '*',
@@ -80,6 +88,7 @@ http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith('/rest/v1/')) return forward(req, res, PGRST_PORT, req.url.replace('/rest/v1', ''), body);
   if (url.pathname.startsWith('/functions/v1/registration')) return forward(req, res, DENO_PORT, '/', body);
+  if (url.pathname.startsWith('/functions/v1/employee-photo')) return forward(req, res, PHOTO_PORT, '/', body);
 
   if (url.pathname === '/auth/v1/token') {
     const b = JSON.parse(body.toString() || '{}');
@@ -102,11 +111,36 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/auth/v1/logout') { res.writeHead(204, cors); return res.end(); }
   if (url.pathname === '/auth/v1/recover') return json(res, 200, {});
 
-  // storage (emulated)
-  const up = url.pathname.match(/^\/storage\/v1\/object\/(?!public\/)([^/]+)\/(.+)$/);
-  if (up && req.method === 'POST') {
-    const p = verify((req.headers.authorization || '').replace('Bearer ', ''));
-    if (!p || p.role !== 'authenticated') return json(res, 403, { message: 'unauthorized' });
+  // storage (emulated). Private bucket employee-photos: no public reads, signed URLs only.
+  const PRIVATE = new Set(['employee-photos']);
+  const who = () => verify((req.headers.authorization || '').replace('Bearer ', ''));
+  const sign = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/);
+  if (sign && req.method === 'POST') {
+    const p = who();
+    if (!p || !['authenticated', 'service_role'].includes(p.role)) return json(res, 403, { message: 'unauthorized' });
+    const key = `${sign[1]}/${decodeURIComponent(sign[2])}`;
+    if (!storage.has(key)) return json(res, 404, { message: 'Object not found' });
+    const token = Math.random().toString(36).slice(2);
+    signed.set(token, { key, exp: Date.now() + 120_000 });
+    return json(res, 200, { signedURL: `/object/sign/${sign[1]}/${sign[2]}?token=${token}` });
+  }
+  if (sign && req.method === 'GET') {
+    const t = signed.get(url.searchParams.get('token'));
+    if (!t || t.exp < Date.now() || !storage.has(t.key)) return json(res, 400, { message: 'invalid signature' });
+    const o = storage.get(t.key); res.writeHead(200, { ...cors, 'Content-Type': o.type }); return res.end(o.body);
+  }
+  const del = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/?$/);
+  if (del && req.method === 'DELETE') {
+    const p = who();
+    if (!p || !['authenticated', 'service_role'].includes(p.role)) return json(res, 403, { message: 'unauthorized' });
+    const { prefixes = [] } = JSON.parse(body.toString() || '{}');
+    const out = prefixes.filter((k) => storage.delete(`${del[1]}/${k}`)).map((name) => ({ name }));
+    return json(res, 200, out);
+  }
+  const up = url.pathname.match(/^\/storage\/v1\/object\/(?!public\/|sign\/)([^/]+)\/(.+)$/);
+  if (up && (req.method === 'POST' || req.method === 'PUT')) {
+    const p = who();
+    if (!p || !['authenticated', 'service_role'].includes(p.role)) return json(res, 403, { message: 'unauthorized' });
     let obj = { body, type: req.headers['content-type'] };
     if (/multipart\/form-data/.test(obj.type || '')) {            // supabase-js sends File/Blob as multipart
       const fd = await new Request('http://x', { method: 'POST', headers: { 'content-type': obj.type }, body }).formData();
@@ -117,7 +151,8 @@ http.createServer(async (req, res) => {
     return json(res, 200, { Key: `${up[1]}/${up[2]}` });
   }
   const pub = url.pathname.match(/^\/storage\/v1\/object\/public\/(.+)$/);
-  if (pub && storage.has(pub[1])) { const o = storage.get(pub[1]); res.writeHead(200, { ...cors, 'Content-Type': o.type }); return res.end(o.body); }
+  if (pub && !PRIVATE.has(pub[1].split('/')[0]) && storage.has(pub[1])) { const o = storage.get(pub[1]); res.writeHead(200, { ...cors, 'Content-Type': o.type }); return res.end(o.body); }
 
+  if (url.pathname === '/__test/storage') return json(res, 200, { keys: [...storage.keys()] });
   json(res, 404, { message: 'not emulated', path: url.pathname });
 }).listen(PORT, () => console.log(`local supabase emulator on http://localhost:${PORT}  anon=${ANON_KEY.slice(0, 16)}…`));

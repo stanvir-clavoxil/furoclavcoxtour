@@ -114,21 +114,31 @@ test('employee registration (PIN mode): lookup, confirm, size, review, save, dup
   await page.getByTestId('role-PSO').click();
   await expect(page.getByTestId('role-PSO')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('code-input').fill('00123');
+  await page.getByTestId('find-btn').click();                             // Find My Information → PIN step
+  await expect(page.getByTestId('verify-step')).toBeVisible();
+  await page.getByTestId('verify-btn').click();
+  await expect(page.getByTestId('status-pin_required')).toBeVisible();
   await page.getByTestId('pin-input').fill('000000');
-  await page.getByTestId('find-btn').click();
+  await page.getByTestId('verify-btn').click();
   await expect(page.getByTestId('status-verification_failed')).toBeVisible();
+  await page.getByTestId('verify-back').click();
   await page.getByTestId('code-input').fill('123');                       // leading zeros matter
-  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
   await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
+  await page.getByTestId('verify-btn').click();
   await expect(page.getByTestId('status-verification_failed')).toBeVisible();
+  await page.getByTestId('verify-back').click();
   await page.getByTestId('code-input').fill(' 00123 ');
   await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
+  await page.getByTestId('verify-btn').click();
   const card = page.getByTestId('employee-card');
   await expect(card).toContainText('Test Employee One');
   await expect(card).toContainText('PSO');
   await expect(card).toContainText('Test Region A');
   await expect(card.locator('input')).toHaveCount(0);                     // details are not editable
   await page.getByTestId('yes-me').click();
+  await page.getByTestId('photo-skip').click();                    // photo is optional
   await page.getByTestId('review-btn').click();
   await expect(page.getByTestId('status-size_required')).toBeVisible();
   for (const s of ['S', 'M', 'L', 'XL', 'XXL', 'XXXL']) await expect(page.getByTestId(`size-${s}`)).toHaveAttribute('aria-checked', 'false');
@@ -137,8 +147,13 @@ test('employee registration (PIN mode): lookup, confirm, size, review, save, dup
   await page.getByTestId('review-btn').click();
   const details = page.getByTestId('confirm-details');
   for (const t of ['00123', 'Test Employee One', 'PSO', 'Test Region A', 'L']) await expect(details).toContainText(t);
-  await page.getByTestId('go-back').click();
+  await expect(page.getByTestId('go-back')).toHaveText(/Edit Information/);
+  await page.getByTestId('go-back').click();                              // Edit Information → back to the details
+  await expect(page.getByTestId('employee-card')).toBeVisible();
   expect(sql("select count(*) from tshirt_submissions")).toBe('0');       // nothing saved before confirmation
+  await page.getByTestId('yes-me').click();
+  await page.getByTestId('photo-skip').click();
+  await expect(page.getByTestId('size-L')).toHaveAttribute('aria-checked', 'true');   // choice kept
   await page.getByTestId('review-btn').click();
   await page.getByTestId('confirm-submit').click();
   await expect(page.getByTestId('success')).toContainText('Thank you, Test Employee One!');
@@ -154,8 +169,9 @@ test('employee registration (PIN mode): lookup, confirm, size, review, save, dup
   await page.goto('#/tshirt-registration');
   await page.getByTestId('role-PSO').click();
   await page.getByTestId('code-input').fill('00123');
-  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
   await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['PSO:00123']);
+  await page.getByTestId('verify-btn').click();
   await expect(page.getByTestId('already-registered')).toContainText('Your T-shirt size has already been registered.');
   await expect(page.getByTestId('already-registered')).toContainText('L');
   // Excel number-formatted code kept its leading zeros
@@ -163,8 +179,9 @@ test('employee registration (PIN mode): lookup, confirm, size, review, save, dup
   await page.goto('#/tshirt-registration');
   await page.getByTestId('role-PSO').click();
   await page.getByTestId('code-input').fill('00789');
-  await page.getByTestId('pin-input').fill(PINS['PSO:00789']);
   await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['PSO:00789']);
+  await page.getByTestId('verify-btn').click();
   await expect(page.getByTestId('employee-card')).toContainText('Test Numeric Code');
   // no client-side storage of employee data
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Test Employee|00123/);
@@ -177,9 +194,11 @@ test('mobile (390×844) registration flow', async ({ browser }) => {
   await page.goto('#/tshirt-registration');
   await page.getByTestId('role-PSO').tap();
   await page.getByTestId('code-input').fill('MOB01');
-  await page.getByTestId('pin-input').fill(PINS['PSO:MOB01']);
   await page.getByTestId('find-btn').tap();
+  await page.getByTestId('pin-input').fill(PINS['PSO:MOB01']);
+  await page.getByTestId('verify-btn').tap();
   await page.getByTestId('yes-me').tap();
+  await page.getByTestId('photo-skip').tap();                    // photo is optional
   await page.getByTestId('size-XXL').tap();
   await shot(page, 'mobile-size-selected');
   await page.getByTestId('review-btn').tap();
@@ -332,7 +351,7 @@ test('settings: registration closed / code-only mode / size chart message', asyn
 
 test('frame management: rejects a frame without transparency, accepts a real one, restore default', async ({ page }) => {
   await login(page, SUPER);
-  await nav(page, 'Frame Management');
+  await nav(page, 'Campaign Assets');
   const input = page.locator('input[type=file]').first();
   await input.setInputFiles(path.join(FIX, 'opaque-frame-test.png'));
   await expect(page.getByText('Rejected: this image has no transparent area')).toBeVisible();
@@ -397,18 +416,236 @@ test('role-scoped codes: PSO 47 and DSM 47 are different people; RH role removed
   await pub.goto('#/tshirt-registration');
   await pub.getByTestId('role-PSO').click();
   await pub.getByTestId('code-input').fill('47');
-  await pub.getByTestId('pin-input').fill('47');
   await pub.getByTestId('find-btn').click();
+  await pub.getByTestId('pin-input').fill('47');
+  await pub.getByTestId('verify-btn').click();
   await expect(pub.getByTestId('employee-card')).toContainText('Collision PSO');
   await pub.goto('#/'); await pub.goto('#/tshirt-registration');
   await pub.getByTestId('role-DSM').click();
   await pub.getByTestId('code-input').fill('47');
-  await pub.getByTestId('pin-input').fill('47');
   await pub.getByTestId('find-btn').click();
+  await pub.getByTestId('pin-input').fill('47');
+  await pub.getByTestId('verify-btn').click();
   await expect(pub.getByTestId('employee-card')).toContainText('Collision DSM');
   await pub.goto('#/'); await pub.goto('#/tshirt-registration');
   await expect(pub.getByTestId('role-group').getByRole('radio')).toHaveCount(2);   // only PSO and DSM
   await expect(pub.getByTestId('role-RH')).toHaveCount(0);
   expect(sql("select count(*) from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='47'")).toBe('0');
   await ctx.close();
+});
+
+// ───────────────────────── Photos, roles and the Grand Raffle Draw ─────────────────────────
+const OPERATOR = { email: 'operator@test.invalid', password: 'Operator-Pass-123!' };
+const GIFTS = { email: 'gifts@test.invalid', password: 'Gifts-Pass-123!' };
+const PHOTO = path.join(path.dirname(FIX), 'sample-photo.jpg');
+const storageKeys = async (request) => (await (await request.get(`${API}/__test/storage`)).json()).keys;
+
+test('employee photo: optional upload during registration, private storage, photo-only update', async ({ browser, request }) => {
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const page = await ctx.newPage();
+  await page.goto('#/tshirt-registration');
+  await page.getByTestId('role-DSM').click();
+  await page.getByTestId('code-input').fill('DSM-C1');
+  await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['DSM:DSM-C1']);
+  await page.getByTestId('verify-btn').click();
+  await page.getByTestId('yes-me').click();
+  await expect(page.getByTestId('photo-step')).toBeVisible();
+  await page.getByTestId('photo-input').setInputFiles(PHOTO);
+  await page.getByTestId('photo-use').click();
+  await page.getByTestId('size-M').click();
+  await page.getByTestId('review-btn').click();
+  await page.getByTestId('confirm-submit').click();
+  await expect(page.getByTestId('success-size')).toHaveText('M');
+  await expect(page.getByTestId('photo-saved')).toBeVisible();
+  const p1 = sql("select storage_path from employee_photos p join employees e on e.id=p.employee_id where e.employee_code='DSM-C1' and p.photo_status='active'");
+  expect(p1).toMatch(/^emp\/[0-9a-f-]{36}\/.+\.jpg$/);
+  expect((await storageKeys(request)).some((k) => k.endsWith(p1))).toBe(true);
+  // the private bucket is not publicly readable, and anon cannot list photos
+  expect((await request.get(`${API}/storage/v1/object/public/employee-photos/${p1}`)).status()).not.toBe(200);
+  const anon = await request.get(`${API}/rest/v1/employee_photos?select=*`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+  expect(anon.status() >= 400 || (await anon.json()).length === 0).toBe(true);
+  // wrong PIN cannot upload through the edge function
+  const bad = await request.post(`${API}/functions/v1/employee-photo`, { headers: { apikey: ANON_KEY, 'content-type': 'application/json' },
+    data: { action: 'upload', role: 'DSM', code: 'DSM-C1', pin: '000000', image: 'AAAA', filename: 'x.jpg' } });
+  expect((await bad.json()).status).not.toBe('ok');
+
+  // photo-only update after registration
+  await page.goto('#/'); await page.goto('#/tshirt-registration');
+  await page.getByTestId('role-DSM').click();
+  await page.getByTestId('code-input').fill('DSM-C1');
+  await page.getByTestId('find-btn').click();
+  await page.getByTestId('pin-input').fill(PINS['DSM:DSM-C1']);
+  await page.getByTestId('verify-btn').click();
+  await expect(page.getByTestId('already-registered')).toBeVisible();
+  await expect(page.getByTestId('photo-on-file')).toContainText('on file');
+  await page.getByTestId('update-photo-only').click();
+  await expect(page.getByTestId('photo-existing')).toBeVisible();            // short-lived signed URL works
+  await page.getByTestId('photo-input').setInputFiles(PHOTO);
+  await page.getByTestId('photo-use').click();
+  await page.getByTestId('confirm-submit').click();
+  await expect(page.getByTestId('success')).toContainText('Your photograph has been successfully saved.');
+  expect(sql("select string_agg(p.photo_status, ',' order by p.created_at) from employee_photos p join employees e on e.id=p.employee_id where e.employee_code='DSM-C1'")).toBe('replaced,active');
+  const keys = await storageKeys(request);
+  expect(keys.some((k) => k.endsWith(p1))).toBe(false);                   // replaced object deleted
+  expect(sql("select size from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='DSM-C1'")).toBe('M');
+  expect(sql("select count(*) from information_schema.columns where table_schema='public' and column_name ilike '%consent%'")).toBe('0');
+  await ctx.close();
+});
+
+test('admin photos: single upload and bulk ZIP with ambiguous / unmatched files', async ({ page }, info) => {
+  const JSZip = (await import('jszip')).default;
+  await login(page, SUPER);
+  await nav(page, 'Employee Photos');
+  await page.getByTestId('photo-upload-PSO-00123').setInputFiles(PHOTO);
+  await expect(page.getByTestId('photos-msg')).toContainText('Photo saved for Test Employee One');
+  const zip = new JSZip();
+  const img = readFileSync(PHOTO);
+  for (const n of ['PSO_AB-77.jpg', 'photos/DSM_00456.JPG', '47.jpg', 'ZZZ999.jpg', 'readme.txt']) zip.file(n, n.endsWith('.txt') ? 'hi' : img);
+  const zf = info.outputPath('photos.zip');
+  (await import('node:fs')).writeFileSync(zf, await zip.generateAsync({ type: 'nodebuffer' }));
+  await page.getByTestId('bulk-input').setInputFiles(zf);
+  await expect(page.getByTestId('bulk-summary')).toHaveText('Matched 2 · Ambiguous 1 · Unmatched 1 · Duplicates 0 · Invalid 1');
+  await page.getByTestId('bulk-confirm').click();
+  await expect(page.getByTestId('photos-msg')).toContainText('Bulk upload finished: 2 uploaded');
+  expect(sql("select count(*) from employee_photos where photo_status='active' and upload_source='admin_bulk'")).toBe('2');
+  expect(sql("select count(*) from employee_photos p join employees e on e.id=p.employee_id where e.employee_code='47'")).toBe('0');
+  await page.getByTestId('photo-filter').selectOption('missing');
+  await expect(page.getByTestId('photo-row-PSO-00123')).toHaveCount(0);
+  await page.goto('#/admin');
+  await expect(page.getByTestId('kpi-photos')).toHaveText('4');
+  // viewer cannot upload (UI hidden, database refuses)
+  await page.getByTestId('logout').click();
+  await expect(page).toHaveURL(/#\/admin\/login$/);
+  await login(page, VIEWER);
+  await nav(page, 'Employee Photos');
+  await expect(page.getByTestId('photo-upload-PSO-00123')).toHaveCount(0);
+});
+
+test('Grand Raffle rehearsal: draw, presentation sync, redraw, confirm, final, cards, gift collection, reset', async ({ page, request }, info) => {
+  test.setTimeout(300_000);
+  // public status page before anything is live
+  await page.goto('#/raffle');
+  await expect(page.getByTestId('raffle-status')).toContainText(/Coming Soon/i);
+
+  await login(page, OPERATOR);
+  await nav(page, 'Grand Raffle Draw');
+  await page.getByTestId('new-rehearsal').click();
+  await page.getByTestId('session-name').fill('E2E Rehearsal');
+  await page.getByTestId('session-gifts').fill('3');
+  await page.getByTestId('create-session').click();
+  await expect(page.getByTestId('session-status')).toHaveText('draft');
+  const sid = page.url().split('/').pop();
+  await page.getByTestId('tab-control').click();
+  await page.getByTestId('start-session').click();
+  await expect(page.getByTestId('session-status')).toHaveText('live');
+  await page.getByTestId('anim-select').selectOption('3');
+  expect(sql(`select count(*)||'/'||sum(is_fictional::int) from raffle_participants where session_id='${sid}'`)).toBe('40/40');
+
+  // presentation screen (same admin session) follows the control panel
+  const pres = await page.context().newPage();
+  await pres.goto(`#/raffle/presentation/${sid}`);
+  await pres.getByTestId('start-presentation').click();
+  await expect(pres.getByTestId('rehearsal-badge')).toBeVisible();
+  await expect(pres.getByTestId('presentation')).toHaveAttribute('data-stage', 'session_open', { timeout: 15_000 });
+
+  // Gift No. 3: announce, draw, redraw (absent), draw again, confirm
+  await page.getByTestId('announce-btn').click();
+  await expect(pres.getByTestId('presentation')).toHaveAttribute('data-stage', 'announce', { timeout: 15_000 });
+  await page.getByTestId('draw-btn').click();
+  await expect(page.getByTestId('selected-winner')).toBeVisible();
+  await expect(pres.getByTestId('presentation')).toHaveAttribute('data-stage', 'draw', { timeout: 15_000 });
+  await expect(pres.getByTestId('screen-rolling')).toBeVisible({ timeout: 15_000 });
+  const first = (await page.getByTestId('control-winner-name').textContent()).trim();
+  await expect(pres.getByTestId('winner-name')).toHaveText(first, { timeout: 30_000 });
+  await shot(pres, 'raffle-presentation-winner');
+  await page.getByTestId('redraw-btn').click();
+  await page.getByTestId('reason-absent').check();
+  await page.getByTestId('redraw-explanation').fill('Not present in the hall');
+  await page.getByTestId('confirm-redraw').click();
+  await expect(pres.getByTestId('screen-redraw')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('draw-btn').click();
+  await expect(page.getByTestId('selected-winner')).toContainText('attempt 2');
+  const second = (await page.getByTestId('control-winner-name').textContent()).trim();
+  expect(second).not.toBe(first);                                          // voided person cannot win again
+  await page.getByTestId('confirm-winner').click();
+  await expect(pres.getByTestId('winner-confirmed')).toBeVisible({ timeout: 30_000 });
+
+  // Gifts 2 and 1 (top-3 and grand-prize reveals)
+  for (const n of [2, 1]) {
+    await page.getByTestId('draw-btn').click();
+    await expect(page.getByTestId('selected-winner')).toBeVisible();
+    const name = (await page.getByTestId('control-winner-name').textContent()).trim();
+    await expect(pres.getByTestId('winner-name')).toHaveText(name, { timeout: 40_000 });
+    await page.getByTestId('confirm-winner').click();
+    await expect(page.getByTestId('last-confirmed')).toContainText(name);
+    expect(sql(`select status from raffle_gifts where session_id='${sid}' and gift_number=${n}`)).toBe('completed');
+  }
+  expect(sql(`select count(distinct participant_id) from raffle_winners where session_id='${sid}'`)).toBe('4');
+  expect(sql(`select count(*) from raffle_winners where session_id='${sid}' and winner_status='voided' and void_reason like 'absent%'`)).toBe('1');
+  await page.getByTestId('final-btn').click();
+  await expect(pres.getByTestId('final-title')).toHaveText('3 GIFTS. 3 LUCKY STARS.', { timeout: 15_000 });
+  await shot(pres, 'raffle-presentation-final');
+  await page.getByTestId('complete-btn').click();
+  await expect(page.getByTestId('session-status')).toHaveText('completed');
+
+  // winners tab: card download + Excel report
+  await page.getByTestId('tab-winners').click();
+  await expect(page.getByTestId('winner-gallery').locator('[data-testid^="winner-card-"]')).toHaveCount(3);
+  const [card] = await Promise.all([page.waitForEvent('download'), page.getByTestId('card-1-landscape-png').click()]);
+  expect(card.suggestedFilename()).toMatch(/^Furoclav_Raffle_Winner_Gift01_R\d+_landscape\.png$/);
+  const cf = info.outputPath('card.png'); await card.saveAs(cf);
+  const png = readFileSync(cf); expect(png.readUInt32BE(16)).toBe(1920); expect(png.readUInt32BE(20)).toBe(1080);
+  const [rep] = await Promise.all([page.waitForEvent('download'), page.getByTestId('raffle-report').click()]);
+  expect(rep.suggestedFilename()).toBe('Furoclav_Grand_Raffle_Results_2026_REHEARSAL.xlsx');
+  const rf = info.outputPath('raffle.xlsx'); await rep.saveAs(rf);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(rf);
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['Winners', 'All Draw Attempts', 'Participants', 'Session & Audit']);
+  expect(wb.getWorksheet('Winners').rowCount).toBe(4);
+  expect(wb.getWorksheet('All Draw Attempts').rowCount).toBe(5);
+  await pres.close();
+
+  // gift coordinator marks collection but cannot draw
+  await page.getByTestId('logout').click();
+  await expect(page).toHaveURL(/#\/admin\/login$/);
+  await login(page, GIFTS);
+  await nav(page, 'Gift Collection');
+  await page.getByTestId('show-rehearsal').check();
+  await page.getByTestId('gift-toggle-1').click();
+  await expect(page.getByTestId('gift-table')).toContainText('Collected');
+  expect(sql(`select gift_collection_status from raffle_winners where session_id='${sid}' and gift_number=1 and winner_status='confirmed'`)).toBe('collected');
+  await page.goto(`#/admin/raffle/${sid}`);
+  await expect(page.getByText('View only')).toBeVisible();
+  await expect(page.getByTestId('draw-btn')).toHaveCount(0);
+
+  // operator resets the rehearsal
+  await page.getByTestId('logout').click();
+  await expect(page).toHaveURL(/#\/admin\/login$/);
+  await login(page, OPERATOR);
+  await nav(page, 'Grand Raffle Draw');
+  await page.getByTestId('reset-rehearsal').click();
+  await page.getByTestId('confirm-reset-rehearsal').click();
+  await expect(page.getByTestId('raffle-msg')).toContainText('Rehearsal data reset (1 session(s) removed)');
+  expect(sql('select count(*) from raffle_sessions')).toBe('0');
+  expect(sql('select count(*) from raffle_participants')).toBe('0');
+});
+
+test('raffle permissions: viewer can open the presentation but not draw; anon gets status only', async ({ page, request }) => {
+  await login(page, VIEWER);
+  await nav(page, 'Grand Raffle Draw');
+  await expect(page.getByTestId('new-session')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Users & Roles' })).toHaveCount(0);
+  await page.goto('#/raffle/live');
+  await expect(page.getByText('No raffle session is running yet.')).toBeVisible();
+  // anon: public status RPC only, no raffle tables
+  const h = { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, 'content-type': 'application/json' };
+  const st = await request.post(`${API}/rest/v1/rpc/public_raffle_status`, { headers: h, data: {} });
+  expect(st.status()).toBe(200);
+  expect(JSON.stringify(await st.json())).not.toMatch(/full_name|employee_code/);
+  for (const t of ['raffle_sessions', 'raffle_participants', 'raffle_winners', 'raffle_live_state']) {
+    const r = await request.get(`${API}/rest/v1/${t}?select=*`, { headers: h });
+    expect(r.status() >= 400 || (await r.json()).length === 0).toBe(true);
+  }
+  const d = await request.post(`${API}/rest/v1/rpc/raffle_create_session`, { headers: h, data: { p_name: 'x', p_total_gifts: 1, p_is_rehearsal: true, p_rules: null } });
+  expect(d.status()).toBeGreaterThanOrEqual(400);
 });

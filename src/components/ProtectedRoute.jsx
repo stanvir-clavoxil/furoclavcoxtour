@@ -46,8 +46,21 @@ export default function ProtectedRoute({ children }) {
   }
   const profile = state.profile;
   return (
-    <AdminCtx.Provider value={{ profile, canWrite: profile.role !== 'viewer', isSuper: profile.role === 'super_admin' }}>
+    <AdminCtx.Provider value={adminFlags(profile)}>
       {children}
     </AdminCtx.Provider>
   );
+}
+
+// UI-only flags (the database enforces the same rules in RLS / RPCs)
+export function adminFlags(profile) {
+  const r = profile.role;
+  return {
+    profile,
+    role: r,
+    isSuper: r === 'super_admin',
+    canWrite: r === 'super_admin' || r === 'campaign_admin',            // campaign data
+    canOperate: r === 'super_admin' || r === 'raffle_operator',         // raffle control
+    canGifts: ['super_admin', 'raffle_operator', 'gift_coordinator'].includes(r),
+  };
 }

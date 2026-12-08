@@ -13,6 +13,17 @@ const TshirtRegistration = lazy(() => import('./pages/TshirtRegistration'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 const AdminResetPassword = lazy(() => import('./pages/AdminResetPassword'));
 const AdminArea = lazy(() => import('./pages/admin/AdminArea'));
+const RafflePublic = lazy(() => import('./pages/RafflePublic'));
+const RafflePresentation = lazy(() => import('./pages/raffle/RafflePresentation'));
+const RaffleLiveRedirect = lazy(() => import('./pages/raffle/RaffleShortcuts').then((m) => ({ default: m.RaffleLiveRedirect })));
+const RaffleWinnersGallery = lazy(() => import('./pages/raffle/RaffleShortcuts').then((m) => ({ default: m.RaffleWinnersGallery })));
+const ProtectedRoute = lazy(() => import('./components/ProtectedRoute'));
+
+const Full = ({ children }) => (
+  <Suspense fallback={<div className="hero-navy flex min-h-screen items-center justify-center"><Spinner /></div>}>
+    <ProtectedRoute>{children}</ProtectedRoute>
+  </Suspense>
+);
 
 function Shell() {
   const { pathname } = useLocation();
@@ -34,11 +45,15 @@ function Shell() {
 export default function App() {
   return (
     <Routes>
+      <Route path="raffle/presentation/:sessionId" element={<Full><RafflePresentation /></Full>} />
+      <Route path="raffle/live" element={<Full><RaffleLiveRedirect /></Full>} />
+      <Route path="raffle/winners" element={<Full><RaffleWinnersGallery /></Full>} />
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="profile-picture" element={<ProfileGenerator />} />
         <Route path="timeline-photo" element={<TimelineGenerator />} />
         <Route path="tshirt-registration" element={<TshirtRegistration />} />
+        <Route path="raffle" element={<RafflePublic />} />
         <Route path="privacy" element={<PrivacyPolicy />} />
         <Route path="admin/login" element={<AdminLogin />} />
         <Route path="admin/reset-password" element={<AdminResetPassword />} />

@@ -14,7 +14,8 @@
   --color-turq: #00B4D8;
   --color-sky: #E3F5FC;
   --color-sand: #F5E5C8;
-  --color-gold: #FFB703;
+  --color-gold: #EAC46C;
+  --color-navy: #052C49;
   --color-ink: #123047;
   --font-sans: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
   --font-display: "Poppins", "Segoe UI", Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
@@ -36,7 +37,8 @@ h1, h2, h3, h4 { @apply font-display; }
           disabled:cursor-not-allowed disabled:opacity-50 min-h-[48px] select-none; }
   .btn-primary { @apply bg-ocean text-white shadow-sm hover:bg-sea active:scale-[.98]; }
   .btn-secondary { @apply bg-white text-ocean border border-ocean/25 hover:border-ocean hover:bg-sky/60; }
-  .btn-gold { @apply bg-gold text-ink hover:brightness-95; }
+  .btn-gold { @apply bg-gold text-navy hover:brightness-95; }
+  .btn-navy { @apply bg-navy text-white hover:bg-ocean; }
   .btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
   .btn-ghost { @apply bg-transparent text-ocean hover:bg-sky min-h-[40px] px-3 py-2; }
   .btn-icon { @apply inline-flex items-center justify-center rounded-xl border border-ocean/15 bg-white text-ocean
@@ -65,6 +67,37 @@ h1, h2, h3, h4 { @apply font-display; }
 .hero-ocean {
   background: linear-gradient(135deg, #005578 0%, #007EA7 55%, #00B4D8 100%);
 }
+.hero-navy {
+  background:
+    radial-gradient(900px 500px at 50% 110%, rgba(0, 180, 216, .22), transparent 60%),
+    radial-gradient(700px 400px at 90% -10%, rgba(234, 196, 108, .16), transparent 60%),
+    linear-gradient(180deg, #052C49 0%, #03213a 100%);
+}
+.gold-text { color: #EAC46C; }
+.gold-glow { text-shadow: 0 0 24px rgba(234, 196, 108, .55), 0 0 2px rgba(234, 196, 108, .9); }
+@keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
+.gold-shimmer { background: linear-gradient(90deg, #EAC46C 0%, #fff3cf 45%, #EAC46C 60%, #c99d3b 100%); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 3.5s linear infinite; }
+@keyframes pulse-ring { 0% { transform: scale(.9); opacity: .9 } 100% { transform: scale(1.6); opacity: 0 } }
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+@keyframes pop-in { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.06); opacity: 1 } 100% { transform: scale(1) } }
+.pop-in { animation: pop-in .7s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes rise { from { transform: translateY(30px); opacity: 0 } to { transform: none; opacity: 1 } }
+.rise { animation: rise .8s ease-out both; }
+@keyframes confetti-fall { 0% { transform: translate3d(0,-10vh,0) rotate(0) } 100% { transform: translate3d(var(--dx,0),110vh,0) rotate(720deg) } }
+.confetti-piece { position: absolute; top: 0; width: 10px; height: 16px; border-radius: 2px; animation: confetti-fall linear forwards; }
+@keyframes wave-move { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+.wave-move { animation: wave-move 18s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .gold-shimmer { animation: none; color: #EAC46C; background: none; }
+  .confetti-piece, .wave-move, .pulse-ring { animation: none !important; display: none; }
+}
+@media print {
+  header, footer, nav, .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { background: #fff !important; }
+}
+.print-only { display: none; }
 .checker {
   background-color: #fff;
   background-image: linear-gradient(45deg, #e8eef2 25%, transparent 25%), linear-gradient(-45deg, #e8eef2 25%, transparent 25%),

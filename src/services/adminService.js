@@ -134,3 +134,13 @@ export async function inviteAdmin({ email, fullName, role }) {
   if (error) throw Object.assign(new Error('invite_failed'), { code: 'invite_failed' });
   return data;
 }
+
+async function adminUsers(body) {
+  const sb = requireSupabase();
+  const { data, error } = await sb.functions.invoke('admin-users', { body });
+  if (error) throw Object.assign(new Error('admin_users_failed'), { code: 'unknown' });
+  return data;
+}
+export const setAdminRole = (userId, role) => adminUsers({ action: 'set_role', user_id: userId, role });
+export const setAdminActive = (userId, isActive) => adminUsers({ action: 'set_active', user_id: userId, is_active: isActive });
+export { rpc as adminRpc };

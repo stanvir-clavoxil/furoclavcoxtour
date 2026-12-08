@@ -1,11 +1,14 @@
-import { CalendarDays, Image as ImageIcon, MapPin, PanelsTopLeft, Shirt, Megaphone } from 'lucide-react';
+import { CalendarDays, Gift, Image as ImageIcon, MapPin, PanelsTopLeft, Shirt, Megaphone } from 'lucide-react';
 import CampaignCard from '../components/CampaignCard';
 import Countdown from '../components/Countdown';
 import Logo from '../components/Logo';
+import RaffleArt from '../components/RaffleArt';
+import { raffleStatusInfo } from '../utils/raffleStatus';
 import { useSettings } from '../utils/useSettings';
 
 export default function Home() {
   const s = useSettings();
+  const raffle = raffleStatusInfo(s.raffle?.status);
   return (
     <>
       {/* HERO */}
@@ -15,10 +18,10 @@ export default function Home() {
         </svg>
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 pt-12 pb-24 sm:pt-16 sm:pb-32 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <p className="chip bg-white/15 text-white border border-white/25 fade-up">Cefuroxime + Clavulanic Acid</p>
-            <h1 id="hero-title" className="mt-4 fade-up">
-              <Logo light className="block text-5xl sm:text-7xl" />
-              <span className="mt-3 block font-display text-3xl sm:text-5xl font-bold tracking-tight">We Are Coming to Celebrate!</span>
+            <h1 id="hero-title" className="fade-up">
+              <Logo onDark className="h-14 sm:h-20" pillClassName="px-4 py-3 sm:px-6 sm:py-4 rounded-3xl" testId="hero-logo" alt="Furoclav® — Cefuroxime + Clavulanic Acid" />
+              <span className="mt-5 block text-sm font-semibold uppercase tracking-[0.25em] text-gold">Furoclav Celebration 2026</span>
+              <span className="mt-2 block font-display text-3xl sm:text-5xl font-bold tracking-tight">We Are Coming to Celebrate!</span>
             </h1>
             <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-lg sm:text-xl font-semibold fade-up">
               <span className="inline-flex items-center gap-2"><CalendarDays className="h-5 w-5 text-gold" aria-hidden="true" /> 14–15 December 2026</span>
@@ -52,9 +55,9 @@ export default function Home() {
         <div className="max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sea">Get ready</p>
           <h2 id="modules-title" className="section-title mt-1">Your celebration toolkit</h2>
-          <p className="mt-2 text-ink/70">Create your Facebook images in seconds — your photo never leaves your phone — and confirm your T-shirt size.</p>
+          <p className="mt-2 text-ink/70">Create your Facebook images in seconds — your photo never leaves your phone — register your T-shirt size and photo, and follow the Grand Raffle Draw.</p>
         </div>
-        <div className="mt-8 grid gap-6 md:grid-cols-3">
+        <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
           <CampaignCard number="01" testId="card-profile" Icon={ImageIcon} title="Create Profile Picture"
             description="Celebrate your achievement with a personalized Facebook profile picture."
             to="/profile-picture" button="Create My Profile Picture"
@@ -63,10 +66,15 @@ export default function Home() {
             description="Personalize your Facebook cover photo and celebrate with Team Furoclav."
             to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-[3/1]"
             image={s.assets.timelineFrame} imageAlt="Approved Furoclav timeline photo frame" placeholder="Timeline frame coming soon" />
-          <CampaignCard number="03" testId="card-tshirt" Icon={Shirt} title="T-shirt Size Registration"
-            description="Confirm your preferred T-shirt size for the upcoming celebration."
+          <CampaignCard number="03" testId="card-tshirt" Icon={Shirt} title="T-shirt Size & Photo"
+            description="Confirm your T-shirt size and, if you like, add your photograph for the celebration."
             to="/tshirt-registration" button="Submit My T-shirt Size" aspect="aspect-[3/2]"
             image={s.assets.tshirt} imageAlt="Approved Furoclav Beach Wave Polo mockup" placeholder="Design image coming soon" />
+          <CampaignCard number="04" testId="card-raffle" Icon={Gift} title="Grand Raffle Draw"
+            description="15 gifts. 15 lucky stars. Follow the live status of the Grand Raffle Draw at the event."
+            to="/raffle" button="View Raffle Status"
+            media={<RaffleArt className="aspect-[3/2] w-full rounded-xl" />}
+            badge={<span className={`chip ${raffle.cls}`} data-testid="raffle-badge">{raffle.label}</span>} />
         </div>
       </section>
     </>

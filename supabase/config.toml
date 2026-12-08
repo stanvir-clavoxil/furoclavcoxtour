@@ -6,3 +6,6 @@ verify_jwt = false   # public endpoint; the function validates input itself
 
 [functions.admin-users]
 verify_jwt = true
+
+[functions.employee-photo]
+verify_jwt = false   # public endpoint; re-verifies role + code + PIN on every call

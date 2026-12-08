@@ -14,6 +14,7 @@ const ITEMS = [
   { key: 'profile_frame_url', name: 'profile-frame', label: 'Profile picture frame', def: DEFAULT_ASSETS.profileFrame, needsAlpha: true, aspect: 'aspect-square' },
   { key: 'timeline_frame_url', name: 'timeline-frame', label: 'Timeline photo frame', def: DEFAULT_ASSETS.timelineFrame, needsAlpha: true, aspect: 'aspect-[3/1]' },
   { key: 'tshirt_image_url', name: 'tshirt-design', label: 'T-shirt mockup', def: DEFAULT_ASSETS.tshirt, needsAlpha: false, aspect: 'aspect-[4/3]' },
+  { key: 'logo_url', name: 'furoclav-logo', label: 'Furoclav logo', def: DEFAULT_ASSETS.logo, needsAlpha: false, aspect: 'aspect-[43/10]' },
 ];
 
 function readImage(file) {
@@ -72,8 +73,8 @@ export default function FrameManagement() {
 
   return (
     <div>
-      <AdminTitle title="Frame Management" Icon={Frame}>The approved campaign assets are the defaults. Replacement frames are checked for real transparency before they are accepted.</AdminTitle>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <AdminTitle title="Campaign Assets" Icon={Frame}>The approved campaign assets (frames, T-shirt mockup, official logo) are the defaults. Replacement frames are checked for real transparency before they are accepted.</AdminTitle>
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         {ITEMS.map((item) => {
           const current = data[item.key] || item.def;
           const m = msg[item.key];

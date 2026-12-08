@@ -3,13 +3,13 @@
 // their role. Uses the service-role key, which never leaves the server.
 //
 // POST (Authorization: Bearer <admin session token>)
-//   { action: 'invite', email, full_name, role: 'admin' | 'viewer' | 'super_admin', redirect_to? }
+//   { action: 'invite', email, full_name, role: 'super_admin' | 'campaign_admin' | 'raffle_operator' | 'gift_coordinator' | 'viewer', redirect_to? }
 //   { action: 'set_role', user_id, role }
 //   { action: 'set_active', user_id, is_active }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders, json, str } from '../_shared/cors.ts';
 
-const ROLES = new Set(['super_admin', 'admin', 'viewer']);
+const ROLES = new Set(['super_admin', 'campaign_admin', 'raffle_operator', 'gift_coordinator', 'viewer']);
 
 Deno.serve(async (req: Request) => {
   const cors = corsHeaders(req);
@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
   if (action === 'invite') {
     const email = str(body.email, 200)?.toLowerCase();
     const fullName = str(body.full_name, 120);
-    const role = str(body.role, 20) ?? 'admin';
+    const role = str(body.role, 20) ?? 'viewer';
     if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !ROLES.has(role)) {
       return json({ error: 'invalid_input' }, 400, cors);
     }

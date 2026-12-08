@@ -360,3 +360,124 @@ export async function exportProcurementWorkbook(data) {
   await saveWorkbook(wb, 'Furoclav_Tshirt_Size_2026.xlsx');
   return counts;
 }
+
+// ------------------------------------------------------------------ generic + new reports
+/** sheets: [{ name, header: [], rows: [[]], widths: [], textCols: [] }] */
+export async function buildSheets(sheets, ExcelJSArg) {
+  const ExcelJS = ExcelJSArg || await loadExcel();
+  const wb = newWorkbook(ExcelJS);
+  for (const s of sheets) {
+    const ws = wb.addWorksheet(s.name);
+    ws.addRow(s.header);
+    s.rows.forEach((r) => { const row = ws.addRow(r); if (s.wrapCol) row.getCell(s.wrapCol).alignment = { wrapText: true, vertical: 'top' }; });
+    styleSheet(ws, { widths: s.widths || s.header.map(() => 18), textCols: s.textCols || [] });
+    if (s.totalRow) styleTotal(ws.addRow(s.totalRow));
+  }
+  return wb;
+}
+export async function exportSheets(filename, sheets) {
+  const wb = await buildSheets(sheets);
+  return saveWorkbook(wb, filename);
+}
+
+/** Attendance / manual list: any sheet with a code column and a designation column → ['PSO:47', ...] */
+export async function parseCodeListFile(file) {
+  const name = (file?.name || '').toLowerCase();
+  let grid = [];
+  if (name.endsWith('.csv')) grid = parseCsv(await file.text());
+  else {
+    const ExcelJS = await loadExcel();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    const ws = wb.worksheets[0];
+    ws.eachRow({ includeEmpty: true }, (r, rn) => { const a = []; for (let c = 1; c <= ws.columnCount; c++) a.push(cellToString(r.getCell(c))); grid[rn - 1] = a; });
+    grid = Array.from(grid, (r) => r || []);
+  }
+  for (let i = 0; i < Math.min(15, grid.length); i++) {
+    const hs = (grid[i] || []).map(normHeader);
+    const ci = hs.findIndex((h) => ALIASES.employee_code.includes(h));
+    const di = hs.findIndex((h) => ALIASES.designation.includes(h));
+    if (ci >= 0 && di >= 0) {
+      return grid.slice(i + 1).map((r) => `${cleanText(r[di]).toUpperCase()}:${String(r[ci] ?? '').replace(/\s+/g, '')}`).filter((x) => /^(PSO|DSM):.+/.test(x));
+    }
+  }
+  throw Object.assign(new Error('invalid_excel'), { code: 'invalid_excel' });
+}
+
+const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : 0);
+const bySortRegion = (a, b) => (a.region_name || '').localeCompare(b.region_name || '') || String(a.employee_code).localeCompare(String(b.employee_code));
+const photoLabel = (e) => (e.has_photo ? 'Uploaded' : 'Missing');
+const sourceLabel = (s) => ({ employee: 'Employee (self-service)', admin: 'Admin upload', admin_bulk: 'Admin bulk upload' }[s] || '');
+
+function regionRows(active) {
+  const regions = [...new Set(active.map((e) => e.region_name))].sort((a, b) => a.localeCompare(b));
+  return regions.map((r) => {
+    const inR = active.filter((e) => e.region_name === r);
+    const sz = inR.filter((e) => e.size).length, ph = inR.filter((e) => e.has_photo).length;
+    return [r, inR.length, sz, inR.length - sz, pct(sz, inR.length), ph, inR.length - ph, pct(ph, inR.length)];
+  });
+}
+
+/** Report 1 — Furoclav_Campaign_Master_Report_2026.xlsx */
+export async function buildMasterReport({ master, winners = [] }, ExcelJSArg) {
+  const active = master.filter((e) => e.is_active !== false).sort(bySortRegion);
+  const win = new Map(winners.map((w) => [w.employee_id, w]));
+  const tot = (f) => active.filter(f).length;
+  return buildSheets([
+    { name: 'Employee Master', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'T-shirt Size', 'T-shirt Status', 'Size Submitted At (BST)', 'Photo Status', 'Photo Uploaded At (BST)', 'Raffle Result'],
+      rows: active.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name, e.size || '', e.size ? 'Submitted' : 'Pending', excelBST(e.submitted_at), photoLabel(e), excelBST(e.photo_uploaded_at), win.has(e.id) ? (win.get(e.id).gift_number === 1 ? 'Winner — Grand Prize' : `Winner — Gift No. ${win.get(e.id).gift_number}`) : '']),
+      widths: [16, 30, 14, 24, 12, 14, 22, 14, 22, 24], textCols: [1] },
+    { name: 'Region Summary', header: ['Region', 'Total Employees', 'Size Submitted', 'Size Pending', 'Size Completion %', 'Photos Uploaded', 'Photos Missing', 'Photo Completion %'],
+      rows: regionRows(active), widths: [26, 16, 16, 14, 18, 16, 16, 18],
+      totalRow: ['Grand Total', active.length, tot((e) => e.size), tot((e) => !e.size), pct(tot((e) => e.size), active.length), tot((e) => e.has_photo), tot((e) => !e.has_photo), pct(tot((e) => e.has_photo), active.length)] },
+    { name: 'Designation Summary', header: ['Designation', 'Total Employees', 'Size Submitted', 'Size Pending', 'Photos Uploaded', 'Photos Missing'],
+      rows: ['PSO', 'DSM'].map((d) => { const x = active.filter((e) => e.designation === d); return [d, x.length, x.filter((e) => e.size).length, x.filter((e) => !e.size).length, x.filter((e) => e.has_photo).length, x.filter((e) => !e.has_photo).length]; }),
+      widths: [16, 16, 16, 14, 16, 16] },
+  ], ExcelJSArg);
+}
+
+/** Report 3 — Furoclav_Employee_Photo_Status_2026.xlsx (no photo URLs are exported) */
+export async function buildPhotoReport({ master }, ExcelJSArg) {
+  const active = master.filter((e) => e.is_active !== false).sort(bySortRegion);
+  const row = (e) => [e.employee_code, e.full_name, e.designation, e.region_name, photoLabel(e), excelBST(e.photo_uploaded_at), sourceLabel(e.photo_source)];
+  const head = ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Photo Status', 'Uploaded At (BST)', 'Upload Source'];
+  return buildSheets([
+    { name: 'Photo Status', header: head, rows: active.map(row), widths: [16, 30, 14, 24, 14, 22, 24], textCols: [1] },
+    { name: 'Missing Photos', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name'], rows: active.filter((e) => !e.has_photo).map((e) => [e.employee_code, e.full_name, e.designation, e.region_name]), widths: [16, 30, 14, 24], textCols: [1] },
+    { name: 'Region Summary', header: ['Region', 'Total Employees', 'Photos Uploaded', 'Photos Missing', 'Completion %'],
+      rows: regionRows(active).map((r) => [r[0], r[1], r[5], r[6], r[7]]), widths: [26, 16, 16, 16, 14],
+      totalRow: ['Grand Total', active.length, active.filter((e) => e.has_photo).length, active.filter((e) => !e.has_photo).length, pct(active.filter((e) => e.has_photo).length, active.length)] },
+  ], ExcelJSArg);
+}
+
+/** Report 4 — Furoclav_Grand_Raffle_Results_2026.xlsx */
+export async function buildRaffleReport({ session, gifts, winners, participants, audit }, ExcelJSArg) {
+  const g = new Map(gifts.map((x) => [x.id, x]));
+  const p = (w) => w.raffle_participants || {};
+  const collect = (w) => ({ collected: 'Collected', pending: 'Not yet collected' }[w.gift_collection_status] || '');
+  const confirmed = winners.filter((w) => w.winner_status === 'confirmed').sort((a, b) => b.gift_number - a.gift_number);
+  const label = (n) => (n === 1 ? 'Grand Prize' : `Gift No. ${n}`);
+  return buildSheets([
+    { name: 'Winners', header: ['Gift', 'Gift Name', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Draw Attempt', 'Selected At (BST)', 'Confirmed At (BST)', 'Gift Collection', 'Collected At (BST)'],
+      rows: confirmed.map((w) => [label(w.gift_number), g.get(w.gift_id)?.gift_name || '', p(w).employee_code_snapshot, p(w).full_name_snapshot, p(w).designation_snapshot, p(w).region_name_snapshot, w.draw_attempt, excelBST(w.selected_at), excelBST(w.confirmed_at), collect(w), excelBST(w.collected_at)]),
+      widths: [14, 24, 16, 30, 14, 24, 12, 22, 22, 18, 22], textCols: [3] },
+    { name: 'All Draw Attempts', header: ['Gift', 'Draw Attempt', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Result', 'Eligible Candidates', 'Selected At (BST)', 'Voided At (BST)', 'Redraw Reason'],
+      rows: [...winners].sort((a, b) => b.gift_number - a.gift_number || a.draw_attempt - b.draw_attempt).map((w) => [label(w.gift_number), w.draw_attempt, p(w).employee_code_snapshot, p(w).full_name_snapshot, p(w).designation_snapshot, p(w).region_name_snapshot, { selected: 'Selected (awaiting confirmation)', confirmed: 'Confirmed', voided: 'Voided — redrawn' }[w.winner_status], w.eligible_candidate_count, excelBST(w.selected_at), excelBST(w.voided_at), w.void_reason || '']),
+      widths: [14, 12, 16, 30, 14, 24, 24, 18, 22, 22, 40], textCols: [3] },
+    { name: 'Participants', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Eligibility', 'Exclusion Reason'],
+      rows: participants.map((x) => [x.employee_code_snapshot, x.full_name_snapshot, x.designation_snapshot, x.region_name_snapshot, x.eligibility_status === 'eligible' ? 'Eligible' : 'Excluded', x.exclusion_reason || '']),
+      widths: [16, 30, 14, 24, 12, 40], textCols: [1] },
+    { name: 'Session & Audit', header: ['Time (BST)', 'Action', 'Reason', 'Eligible Candidates', 'Algorithm', 'Details'],
+      rows: [[excelBST(session.created_at), `Session "${session.session_name}" (${session.is_rehearsal ? 'REHEARSAL' : 'production'}) — status ${session.status}`, '', session.eligible_participant_count ?? '', '', ''],
+        ...[...audit].reverse().map((a) => [excelBST(a.created_at), a.action_type.replaceAll('_', ' '), a.reason || '', a.eligible_candidate_count ?? '', a.algorithm_version || '', a.new_value ? JSON.stringify(a.new_value) : ''])],
+      widths: [22, 26, 30, 18, 36, 60] },
+  ], ExcelJSArg);
+}
+
+export const REPORT_FILES = {
+  master: 'Furoclav_Campaign_Master_Report_2026.xlsx',
+  tshirt: 'Furoclav_Tshirt_Size_2026.xlsx',
+  photo: 'Furoclav_Employee_Photo_Status_2026.xlsx',
+  raffle: 'Furoclav_Grand_Raffle_Results_2026.xlsx',
+};
+export async function saveReport(wb, filename) { return saveWorkbook(wb, filename); }

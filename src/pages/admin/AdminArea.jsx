@@ -9,6 +9,12 @@ import ExcelExport from './ExcelExport';
 import FrameManagement from './FrameManagement';
 import Reports from './Reports';
 import Submissions from './Submissions';
+import EmployeePhotos from './EmployeePhotos';
+import GiftCollection from './GiftCollection';
+import ReportsCenter from './ReportsCenter';
+import UsersRoles from './UsersRoles';
+import RaffleSessions from './raffle/RaffleSessions';
+import RaffleSession from './raffle/RaffleSession';
 
 export default function AdminArea() {
   return (
@@ -25,6 +31,12 @@ export default function AdminArea() {
           <Route path="settings" element={<CampaignSettings />} />
           <Route path="frames" element={<FrameManagement />} />
           <Route path="audit" element={<AuditLogs />} />
+          <Route path="photos" element={<EmployeePhotos />} />
+          <Route path="raffle" element={<RaffleSessions />} />
+          <Route path="raffle/:id" element={<RaffleSession />} />
+          <Route path="gifts" element={<GiftCollection />} />
+          <Route path="reports" element={<ReportsCenter />} />
+          <Route path="users" element={<UsersRoles />} />
         </Route>
       </Routes>
     </ProtectedRoute>

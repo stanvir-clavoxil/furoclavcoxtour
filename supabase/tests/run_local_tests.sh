@@ -24,3 +24,24 @@ if [ "$ROWS" = "1" ] && grep -qE '^ +1 ok$' /tmp/furo_race.txt && grep -qE '^ +1
 else
   echo "FAIL: concurrency rows=$ROWS"; exit 1
 fi
+
+# ---- roles, photos, raffle engine ----
+$P -d $DB -f tests/20_raffle_photo_tests.sql 2>&1 | grep -E "PASS|ERROR|FAIL|assert" | sed 's/^psql:[^ ]* //'
+SID=$($P -d $DB -At -c "select id from public.raffle_sessions where session_name='Race'")
+AS_OP="set role authenticated; select set_config('request.jwt.claims','{\"role\":\"authenticated\",\"sub\":\"55555555-5555-5555-5555-555555555555\"}',false);"
+# 12 operators press Draw at the same moment with DIFFERENT keys → exactly one winner
+seq 1 12 | xargs -P 12 -I{} $P -d $DB -At -c "$AS_OP select public.raffle_draw('$SID', 3, 'race-key-{}')->>'status';" 2>&1 | grep -E '^[a-z_]+$' | sort | uniq -c > /tmp/furo_draw_race.txt || true
+W=$($P -d $DB -At -c "select count(*) from public.raffle_winners where session_id='$SID' and gift_number=3 and winner_status <> 'voided'")
+cat /tmp/furo_draw_race.txt
+if [ "$W" = "1" ] && grep -qE '^ +1 ok$' /tmp/furo_draw_race.txt && grep -qE '^ +11 already_drawn$' /tmp/furo_draw_race.txt; then
+  echo "PASS: 12 simultaneous draws (different keys) → exactly 1 winner, 11 already_drawn"
+else echo "FAIL: draw race winners=$W"; exit 1; fi
+WID=$($P -d $DB -At -c "select id from public.raffle_winners where session_id='$SID' and gift_number=3")
+$P -d $DB -At -c "$AS_OP select public.raffle_confirm_winner('$WID');" >/dev/null
+# 12 retries of the SAME request (network retry) → one winner, 11 replays
+seq 1 12 | xargs -P 12 -I{} $P -d $DB -At -c "$AS_OP select coalesce(r->>'replayed', r->>'status') from (select public.raffle_draw('$SID', 2, 'same-key-retry') r) z;" 2>&1 | grep -E '^[a-z_]+$' | sort | uniq -c > /tmp/furo_draw_idem.txt || true
+W=$($P -d $DB -At -c "select count(*) from public.raffle_winners where session_id='$SID' and gift_number=2")
+cat /tmp/furo_draw_idem.txt
+if [ "$W" = "1" ] && grep -qE '^ +1 ok$' /tmp/furo_draw_idem.txt && grep -qE '^ +11 true$' /tmp/furo_draw_idem.txt; then
+  echo "PASS: 12 simultaneous retries with the same idempotency key → 1 winner, 11 replays"
+else echo "FAIL: idempotency race winners=$W"; exit 1; fi

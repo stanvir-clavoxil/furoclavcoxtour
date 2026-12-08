@@ -3,7 +3,8 @@ import { FileUp, Save, Settings, UserPlus } from 'lucide-react';
 import { AdminTitle } from '../../components/AdminLayout';
 import { useAdmin } from '../../components/ProtectedRoute';
 import { Alert, Spinner, StatusAlert } from '../../components/Ui';
-import { fetchAdmins, fetchSettings, inviteAdmin, updateSettings, uploadAsset } from '../../services/adminService';
+import { fetchAdmins, fetchSettings, inviteAdmin, setAdminActive, setAdminRole, updateSettings, uploadAsset } from '../../services/adminService';
+import { ADMIN_ROLES, roleLabel } from '../../config';
 import { clearSettingsCache } from '../../services/settingsService';
 import { fromBSTInput, toBSTInput } from '../../utils/time';
 import { useAdminData } from './useAdminData';
@@ -27,8 +28,8 @@ export default function CampaignSettings() {
     if (new Date(v.event_end_date) <= new Date(v.event_start_date)) { setMsg({ tone: 'error', title: 'Event end must be after the start' }); return; }
     setBusy(true);
     try {
-      const patch = (({ campaign_title, campaign_message, tagline, destination, event_start_date, event_end_date, registration_open, registration_open_date, registration_deadline, allow_size_update, verification_mode, analytics_enabled, homepage_announcement, size_chart_url }) =>
-        ({ campaign_title, campaign_message, tagline, destination, event_start_date, event_end_date, registration_open, registration_open_date, registration_deadline, allow_size_update, verification_mode, analytics_enabled, homepage_announcement: homepage_announcement?.trim() || null, size_chart_url }))(v);
+      const patch = (({ campaign_title, campaign_message, tagline, destination, event_start_date, event_end_date, registration_open, registration_open_date, registration_deadline, allow_size_update, verification_mode, analytics_enabled, homepage_announcement, size_chart_url, photo_upload_enabled, allow_photo_update }) =>
+        ({ campaign_title, campaign_message, tagline, destination, event_start_date, event_end_date, registration_open, registration_open_date, registration_deadline, allow_size_update, verification_mode, analytics_enabled, homepage_announcement: homepage_announcement?.trim() || null, size_chart_url, photo_upload_enabled, allow_photo_update }))(v);
       await updateSettings(v.id, patch);
       clearSettingsCache();
       setMsg({ tone: 'success', title: 'Settings saved' });
@@ -74,6 +75,9 @@ export default function CampaignSettings() {
             </select>
           </L>
           {v.verification_mode === 'none' && <div className="sm:col-span-2"><Alert tone="warning" title="Code-only mode">Employee codes are not secret. Use this only if PINs cannot be distributed.</Alert></div>}
+          <Toggle label="Employee photo upload enabled" checked={v.photo_upload_enabled} onChange={(c) => set('photo_upload_enabled', c)} testId="toggle-photo-upload"
+                  hint="Optional photo step during registration (requires PIN verification)." />
+          <Toggle label="Allow employees to replace their photo" checked={v.allow_photo_update} onChange={(c) => set('allow_photo_update', c)} testId="toggle-photo-update" />
           <Toggle label="Anonymous image-generation statistics" checked={v.analytics_enabled} onChange={(c) => set('analytics_enabled', c)} />
           <div className="sm:col-span-2 space-y-2">
             <p className="label">Manufacturer size chart</p>
@@ -104,29 +108,53 @@ function Toggle({ label, checked, onChange, hint, testId }) {
   );
 }
 
-function Admins() {
+export function Admins() {
   const { data, reload } = useAdminData(() => fetchAdmins(), []);
-  const [v, setV] = useState({ email: '', fullName: '', role: 'admin' });
+  const [v, setV] = useState({ email: '', fullName: '', role: 'viewer' });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const invite = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    try { await inviteAdmin(v); setMsg({ tone: 'success', title: `Invitation sent to ${v.email}` }); setV({ email: '', fullName: '', role: 'admin' }); reload(); }
+    try { await inviteAdmin(v); setMsg({ tone: 'success', title: `Invitation sent to ${v.email}` }); setV({ email: '', fullName: '', role: 'viewer' }); reload(); }
     catch { setMsg({ tone: 'error', title: 'Invitation failed. Is the admin-users Edge Function deployed?' }); } finally { setBusy(false); }
   };
   return (
     <div className="card mt-8 p-5 max-w-3xl">
       <h2 className="font-display font-semibold">Administrators</h2>
       <div className="table-wrap mt-3"><table className="table"><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Active</th></tr></thead>
-        <tbody>{(data || []).map((a) => <tr key={a.user_id}><td>{a.email}</td><td>{a.full_name}</td><td className="capitalize">{a.role.replace('_', ' ')}</td><td>{a.is_active ? 'Yes' : 'No'}</td></tr>)}</tbody></table></div>
+        <tbody>{(data || []).map((a) => <tr key={a.user_id}><td>{a.email}</td><td>{a.full_name}</td><td><RoleCell a={a} onDone={reload} /></td><td><ActiveCell a={a} onDone={reload} /></td></tr>)}</tbody></table></div>
       <form onSubmit={invite} className="mt-4 grid gap-3 sm:grid-cols-4 items-end">
         <L label="Email"><input type="email" required className="input" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></L>
         <L label="Full name"><input className="input" value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} /></L>
-        <L label="Role"><select className="input" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}><option value="admin">Admin</option><option value="viewer">Viewer (read-only)</option><option value="super_admin">Super admin</option></select></L>
+        <L label="Role"><select className="input" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} data-testid="invite-role">{ADMIN_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></L>
         <button type="submit" className="btn btn-secondary" disabled={busy}><UserPlus className="h-4 w-4" aria-hidden="true" /> Invite</button>
       </form>
       {msg && <Alert tone={msg.tone} title={msg.title} className="mt-3" />}
     </div>
+  );
+}
+
+function RoleCell({ a, onDone }) {
+  const { profile } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  if (a.user_id === profile.user_id) return <span>{roleLabel(a.role)} (you)</span>;
+  return (
+    <select className="input min-h-0 py-1.5" value={a.role} disabled={busy} aria-label={`Role of ${a.email}`}
+            onChange={async (e) => { setBusy(true); try { await setAdminRole(a.user_id, e.target.value); } catch { /* shown by reload */ } finally { setBusy(false); onDone(); } }}>
+      {ADMIN_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+    </select>
+  );
+}
+function ActiveCell({ a, onDone }) {
+  const { profile } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  if (a.user_id === profile.user_id) return <span>Yes</span>;
+  return (
+    <label className="inline-flex items-center gap-2">
+      <input type="checkbox" className="h-5 w-5 accent-[#007EA7]" checked={a.is_active} disabled={busy}
+             onChange={async (e) => { setBusy(true); try { await setAdminActive(a.user_id, e.target.checked); } catch { /* reload */ } finally { setBusy(false); onDone(); } }} />
+      {a.is_active ? 'Yes' : 'No'}
+    </label>
   );
 }

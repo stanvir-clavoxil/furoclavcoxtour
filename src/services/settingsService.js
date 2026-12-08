@@ -29,6 +29,8 @@ export async function loadPublicSettings({ force = false } = {}) {
     timelineFrame: s.timeline_frame_url || DEFAULT_ASSETS.timelineFrame,
     tshirt: s.tshirt_image_url || DEFAULT_ASSETS.tshirt,
     tshirtFull: s.tshirt_image_url || DEFAULT_ASSETS.tshirtFull,
+    logo: s.logo_url || DEFAULT_ASSETS.logo,
+    logoWebp: s.logo_url ? null : DEFAULT_ASSETS.logoWebp,
   };
   cache = s;
   return s;

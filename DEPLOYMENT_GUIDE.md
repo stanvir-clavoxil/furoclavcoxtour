@@ -172,3 +172,18 @@ npx supabase secrets set ALLOWED_ORIGINS=https://stanvir-clavoxil.github.io
 ```
 
 Then tell me, and I will rebuild the site with `VITE_REGISTRATION_VIA=edge`.
+
+---
+
+## Upgrade December 2026 — photos, roles and the Grand Raffle Draw
+
+These steps are already done on the live project; they are listed here so the setup can be repeated.
+
+1. **Database.** Apply `supabase/migrations/20261208000800_roles_photos_raffle.sql`. It is additive and does not touch employee rows. It:
+   * adds the 5 admin roles and turns the old `admin` role into `campaign_admin`
+   * adds the private `employee-photos` and public `raffle-gifts` buckets
+   * adds the raffle tables and RPCs, and the Realtime publication for `raffle_live_state` and `raffle_winners`
+2. **Edge Functions.** Deploy `employee-photo` (JWT verification **off**; it re-checks the code + PIN itself) and redeploy `admin-users`.
+3. **Website.** Run `bash scripts/deploy-gh-pages.sh` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set.
+4. **Automatic deploys (optional).** The workflow file is in `ci/github-pages-deploy.yml`, not `.github/workflows/`: the token used to push this repo has no `workflow` scope. Copy the file there from the GitHub web UI if you want deploys on every push.
+5. **After deploy.** Open **Admin → Users & Roles** and invite the raffle operator / gift coordinator accounts (see `ADMIN_MANUAL.md`).
