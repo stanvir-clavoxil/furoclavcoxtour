@@ -421,13 +421,17 @@ update public.campaign_settings set verification_mode = 'pin';
 do $$
 declare ok boolean := false; r jsonb; v_pso uuid; v_rh uuid;
 begin
-  -- designation is constrained to PSO / DSM / RH and stored uppercase
+  -- designation is constrained to PSO / DSM (RH role removed) and stored uppercase
   begin insert into public.employees (employee_code, full_name, designation, region_name) values ('BAD1','x','Sales','R');
   exception when check_violation then ok := true; end;
   assert ok, 'designation check';
   insert into public.employees (employee_code, full_name, designation, region_name) values ('47','TEST PSO FORTYSEVEN','pso','TEST-A') returning id into v_pso;
-  insert into public.employees (employee_code, full_name, designation, region_name) values ('47','TEST RH FORTYSEVEN','RH','TEST-B') returning id into v_rh;
+  insert into public.employees (employee_code, full_name, designation, region_name) values ('47','TEST DSM FORTYSEVEN','dsm','TEST-B') returning id into v_rh;
   assert (select designation from public.employees where id = v_pso) = 'PSO', 'designation uppercased';
+  ok := false;
+  begin insert into public.employees (employee_code, full_name, designation, region_name) values ('RHX1','x','RH','R');
+  exception when check_violation then ok := true; end;
+  assert ok, 'RH designation must be rejected';
   ok := false;
   begin insert into public.employees (employee_code, full_name, designation, region_name) values ('47','Dup','PSO','R');
   exception when unique_violation then ok := true; end;
@@ -435,7 +439,7 @@ begin
   -- PIN = territory code (hashed through the normal mechanism)
   insert into public.employee_verification (employee_id, pin_hash)
   select id, extensions.crypt(employee_code, extensions.gen_salt('bf', 6)) from public.employees where id in (v_pso, v_rh);
-  perform public.t_ok('same code allowed across roles (PSO 47 / RH 47); duplicate role+code rejected; designation CHECK + uppercase');
+  perform public.t_ok('same code allowed across roles (PSO 47 / DSM 47); duplicate role+code rejected; designation CHECK (RH rejected) + uppercase');
 end $$;
 
 truncate public.rate_limits;
@@ -447,26 +451,28 @@ declare r jsonb;
 begin
   r := public.lookup_employee('PSO', '47', '47');
   assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO FORTYSEVEN' and r->'employee'->>'designation' = 'PSO', r::text;
-  r := public.lookup_employee('RH', '47', '47');
-  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH FORTYSEVEN' and r->'employee'->>'region_name' = 'TEST-B', r::text;
   r := public.lookup_employee('DSM', '47', '47');
-  assert r->>'status' = 'verification_failed', 'no DSM 47: generic failure, got ' || r::text;
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST DSM FORTYSEVEN' and r->'employee'->>'region_name' = 'TEST-B', r::text;
+  r := public.lookup_employee('RH', '47', '47');
+  assert r->>'status' = 'invalid_role', 'RH role is removed: ' || r::text;
   r := public.lookup_employee('rh', '47', '48');
-  assert r->>'status' = 'verification_failed', r::text;
+  assert r->>'status' = 'invalid_role', r::text;
   r := public.lookup_employee(null, '47', '47');
   assert r->>'status' = 'invalid_role', r::text;
   r := public.lookup_employee('CEO', '47', '47');
   assert r->>'status' = 'invalid_role', r::text;
-  perform public.t_ok('lookup is role-scoped: PSO 47 and RH 47 return different people with PIN = code; wrong/missing role handled generically');
+  perform public.t_ok('lookup is role-scoped: PSO 47 and DSM 47 return different people with PIN = code; RH and missing/unknown role return invalid_role');
 
   -- a submission for one role does not block the other
-  r := public.submit_tshirt_size('RH', '47', 'L', '47');
-  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH FORTYSEVEN', r::text;
+  r := public.submit_tshirt_size('DSM', '47', 'L', '47');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST DSM FORTYSEVEN', r::text;
   r := public.submit_tshirt_size('PSO', '47', 'M', '47');
   assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO FORTYSEVEN', r::text;
-  r := public.submit_tshirt_size('RH', '47', 'S', '47');
+  r := public.submit_tshirt_size('DSM', '47', 'S', '47');
   assert r->>'status' = 'duplicate', r::text;
-  perform public.t_ok('submission is per person: PSO 47 and RH 47 register independently; second RH 47 submit is a duplicate');
+  r := public.submit_tshirt_size('RH', '47', 'S', '47');
+  assert r->>'status' = 'invalid_role', r::text;
+  perform public.t_ok('submission is per person: PSO 47 and DSM 47 register independently; second DSM 47 submit is a duplicate; RH role rejected');
 end $$;
 
 reset role;
@@ -478,7 +484,7 @@ begin
   -- import: duplicate = same role + code; same code with another role is fine
   r := public.admin_import_employees('[
     {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A"},
-    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B"}
+    {"row":3,"employee_code":"19","full_name":"TEST DSM NINETEEN","designation":"DSM","region_name":"TEST-B"}
   ]', '{"dry_run":true}');
   assert (r->>'ok')::boolean and (r->'summary'->>'new_employees')::int = 2, r::text;
   r := public.admin_import_employees('[
@@ -488,16 +494,19 @@ begin
   ]', '{"dry_run":true}');
   assert not (r->>'ok')::boolean and jsonb_array_length(r->'errors') = 3, r::text;
   assert exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' like 'Duplicate employee records%');
-  assert exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' like 'Designation must be PSO, DSM or RH%');
+  assert exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' like 'Designation must be PSO or DSM%');
+  -- an RH row in the file is rejected with a clear message
+  r := public.admin_import_employees('[{"row":2,"employee_code":"21","full_name":"TEST RH","designation":"RH","region_name":"TEST-A"}]', '{"dry_run":true}');
+  assert not (r->>'ok')::boolean and exists (select 1 from jsonb_array_elements(r->'errors') e where e->>'message' = 'Designation must be PSO or DSM (found "RH")'), r::text;
   r := public.admin_import_employees('[
     {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A","pin":"19"},
-    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B","pin":"G20"}
+    {"row":3,"employee_code":"19","full_name":"TEST DSM NINETEEN","designation":"DSM","region_name":"TEST-B","pin":"G20"}
   ]', '{"dry_run":false}');
   assert (r->>'applied')::boolean and (select count(*) from public.employees where employee_code = '19') = 2, r::text;
   -- re-import is idempotent and matches by role + code (no new rows)
   r := public.admin_import_employees('[
     {"row":2,"employee_code":"19","full_name":"TEST PSO NINETEEN","designation":"PSO","region_name":"TEST-A"},
-    {"row":3,"employee_code":"19","full_name":"TEST RH NINETEEN","designation":"RH","region_name":"TEST-B"}
+    {"row":3,"employee_code":"19","full_name":"TEST DSM NINETEEN","designation":"DSM","region_name":"TEST-B"}
   ]', '{"dry_run":false}');
   assert (r->'summary'->>'new_employees')::int = 0 and (r->'summary'->>'unchanged')::int = 2, r::text;
   perform public.t_ok('import: duplicates are role+code; same code in two roles imports as two people; re-import matches by role+code; PIN may be letters/digits');
@@ -516,8 +525,8 @@ select set_config('request.headers', '{"x-forwarded-for":"10.7.7.8"}', false);
 do $$
 declare r jsonb; ok boolean := false;
 begin
-  r := public.lookup_employee('RH', '19', '19');
-  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST RH NINETEEN', r::text;
+  r := public.lookup_employee('DSM', '19', '19');
+  assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST DSM NINETEEN', r::text;
   r := public.lookup_employee('PSO', '19', '19');
   assert r->>'status' = 'ok' and r->'employee'->>'full_name' = 'TEST PSO NINETEEN', r::text;
   r := public.lookup_employee('PSO', '19', 'g20');

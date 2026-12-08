@@ -208,7 +208,7 @@ function InfoDialog({ emp, onClose, onDone }) {
       <div className="space-y-3">
         <label className="block"><span className="label">Designation</span>
           <select className="input" value={v.designation} onChange={(e) => setV((x) => ({ ...x, designation: e.target.value }))} data-testid="edit-designation">
-            {['PSO', 'DSM', 'RH'].map((d) => <option key={d} value={d}>{d}</option>)}
+            {['PSO', 'DSM'].map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         </label>
         {[['full_name', 'Full Name'], ['region_name', 'Region Name']].map(([k, l]) => (

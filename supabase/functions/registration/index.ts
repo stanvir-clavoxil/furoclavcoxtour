@@ -4,13 +4,13 @@
 // PIN lock-outs work per device, validates input, and never returns raw
 // database errors. The service-role key stays on the server.
 //
-// POST { action: 'lookup', role, code, pin? }      role = PSO | DSM | RH (codes are unique per role)
+// POST { action: 'lookup', role, code, pin? }      role = PSO | DSM (codes are unique per role; RH was removed)
 // POST { action: 'submit', role, code, pin?, size }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { clientIp, corsHeaders, json, str } from '../_shared/cors.ts';
 
 const SIZES = new Set(['S', 'M', 'L', 'XL', 'XXL', 'XXXL']);
-const ROLES = new Set(['PSO', 'DSM', 'RH']);
+const ROLES = new Set(['PSO', 'DSM']);
 
 Deno.serve(async (req: Request) => {
   const cors = corsHeaders(req);

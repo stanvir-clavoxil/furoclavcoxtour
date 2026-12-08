@@ -130,7 +130,7 @@ export async function parseEmployeeFile(file) {
 export function validateRows(rows) {
   const errors = [];
   const seen = new Map();
-  // Identity = designation + code: the same code may legitimately exist for a PSO and an RH.
+  // Identity = designation + code: the same code may legitimately exist for a PSO and a DSM.
   const key = (r) => `${r.designation}\u0000${r.employee_code}`;
   rows.forEach((r) => seen.set(key(r), (seen.get(key(r)) || 0) + 1));
   for (const r of rows) {
@@ -139,7 +139,7 @@ export function validateRows(rows) {
     else if (!/^[A-Za-z0-9._/-]{1,32}$/.test(r.employee_code)) add('Invalid DSM/PSO Code (letters, digits, . _ / - only; max 32)');
     if (!r.full_name) add('Missing Full Name');
     if (!r.designation) add('Missing Designation');
-    else if (!['PSO', 'DSM', 'RH'].includes(r.designation)) add(`Designation must be PSO, DSM or RH (found "${r.designation}")`);
+    else if (!['PSO', 'DSM'].includes(r.designation)) add(`Designation must be PSO or DSM (found "${r.designation}")`);
     if (!r.region_name) add('Missing Region Name');
     if (r.full_name.length > 120) add('Full Name longer than 120 characters');
     if (r.designation.length > 80 || r.region_name.length > 80) add('Designation/Region longer than 80 characters');
@@ -198,9 +198,9 @@ export async function buildTemplateWorkbook(ExcelJSArg) {
   [
     ['Furoclav Celebration 2026 — Employee Master template'],
     [''],
-    ['1. Fill one row per PSO / DSM / RH in the "Employee Master" sheet. Do not rename or reorder the header row.'],
-    ['2. DSM/PSO/RH Code (header may also be named "PSO"): type it exactly as issued. The column is formatted as Text so leading zeros (e.g. 00123) are kept.'],
-    ['3. Full Name, Designation (PSO, DSM or RH) and Region Name are required. The same code may appear once per designation (e.g. PSO 47 and RH 47 are two different people).'],
+    ['1. Fill one row per PSO / DSM in the "Employee Master" sheet. Do not rename or reorder the header row.'],
+    ['2. DSM/PSO Code (header may also be named "PSO"): type it exactly as issued. The column is formatted as Text so leading zeros (e.g. 00123) are kept.'],
+    ['3. Full Name, Designation (PSO or DSM) and Region Name are required. The same code may appear once per designation (e.g. PSO 19 and DSM 19 are two different people).'],
     ['4. Size is optional and normally left blank — employees choose their own size on the website. Allowed: S, M, L, XL, XXL, XXXL.'],
     ['5. Optional: add a 6th column named "Verification PIN" (letters/digits, max 32) if you want to set PINs yourself. Otherwise use Admin → Employee Master → Generate PINs, or choose "use each person\'s own code as PIN".'],
     ['6. Re-uploading never clears a size that was already registered. Blank Size cells are ignored.'],
@@ -304,7 +304,7 @@ export async function buildProcurementWorkbook({ master, history = [] }, ExcelJS
   styleTotal(t5);
 
   // 06 Designation-wise
-  const desigRank = (d) => { const i = ['PSO', 'DSM', 'RH'].indexOf(d); return i < 0 ? 9 : i; };
+  const desigRank = (d) => { const i = ['PSO', 'DSM'].indexOf(d); return i < 0 ? 9 : i; };
   const desigs = [...new Set(active.map((e) => e.designation))].sort((a, b) => desigRank(a) - desigRank(b) || a.localeCompare(b));
   const ws6 = wb.addWorksheet('Designation-wise Summary');
   ws6.addRow(['Designation', ...SIZES, 'Total']);

@@ -232,7 +232,7 @@ test('dashboard, reports and submissions reflect the database; admin correction 
   await expect(page.getByTestId('kpi-pending')).toHaveText('4');
   await expect(page.getByTestId('kpi-dsm')).toHaveText('2');
   await expect(page.getByTestId('kpi-pso')).toHaveText('6');
-  await expect(page.getByTestId('kpi-rh')).toHaveText('0');
+  await expect(page.getByTestId('kpi-rh')).toHaveCount(0);
   await expect(page.getByTestId('kpi-pct')).toHaveText('50.0%');
   await expect(page.getByTestId('region-table')).toContainText('Test Region A');
   await shot(page, 'admin-dashboard');
@@ -360,7 +360,7 @@ test('viewer is read-only; logout ends the session', async ({ page }) => {
 });
 
 
-test('role-scoped codes: PSO 47 and RH 47 are different people; PIN = own code', async ({ page, browser }, info) => {
+test('role-scoped codes: PSO 47 and DSM 47 are different people; RH role removed; PIN = own code', async ({ page, browser }, info) => {
   await login(page, SUPER);
   await nav(page, 'Employee Master');
   // The same code under two designations is valid in a file; the same designation + code twice is not.
@@ -369,13 +369,16 @@ test('role-scoped codes: PSO 47 and RH 47 are different people; PIN = own code',
   await expect(page.getByText('Duplicate Designation + Code in file').first()).toBeVisible();
   const badRole = await makeXlsx(info.outputPath('badrole.xlsx'), [['48', 'Nobody', 'MANAGER', 'Test Region A']]);
   await page.getByTestId('master-file').setInputFiles(badRole);
-  await expect(page.getByText('Designation must be PSO, DSM or RH')).toBeVisible();
-  const ok = await makeXlsx(info.outputPath('both47.xlsx'), [['47', 'Collision PSO', 'pso', 'Test Region A'], ['47', 'Collision RH', 'RH', 'Test Region C']]);
+  await expect(page.getByText('Designation must be PSO or DSM')).toBeVisible();
+  const rhFile = await makeXlsx(info.outputPath('rh47.xlsx'), [['47', 'Removed Role', 'RH', 'Test Region C']]);
+  await page.getByTestId('master-file').setInputFiles(rhFile);
+  await expect(page.getByText('Designation must be PSO or DSM (found "RH")')).toBeVisible();
+  const ok = await makeXlsx(info.outputPath('both47.xlsx'), [['47', 'Collision PSO', 'pso', 'Test Region A'], ['47', 'Collision DSM', 'DSM', 'Test Region C']]);
   await page.getByTestId('master-file').setInputFiles(ok);
   await expect(page.getByTestId('sum-new-employees')).toHaveText('2');
   await page.getByTestId('confirm-import').click();
   await expect(page.getByTestId('import-done')).toBeVisible();
-  expect(sql("select string_agg(designation||':'||employee_code, ',' order by designation) from employees where employee_code='47'")).toBe('PSO:47,RH:47');
+  expect(sql("select string_agg(designation||':'||employee_code, ',' order by designation) from employees where employee_code='47'")).toBe('DSM:47,PSO:47');
 
   // PIN = each person's own code (only the two people without a PIN)
   await page.getByRole('button', { name: 'Generate PINs' }).click();
@@ -385,7 +388,7 @@ test('role-scoped codes: PSO 47 and RH 47 are different people; PIN = own code',
   expect(sql("select count(*) from employee_verification v join employees e on e.id=v.employee_id where e.employee_code='47' and v.pin_hash = extensions.crypt('47', v.pin_hash)")).toBe('2');
   await page.getByRole('button', { name: 'Close' }).first().click();
   await page.goto('#/admin');
-  await expect(page.getByTestId('kpi-rh')).toHaveText('1');
+  await expect(page.getByTestId('kpi-rh')).toHaveCount(0);          // RH KPI removed
   await expect(page.getByTestId('kpi-total')).toHaveText('10');
 
   // Public form: the role decides who the code belongs to
@@ -398,22 +401,14 @@ test('role-scoped codes: PSO 47 and RH 47 are different people; PIN = own code',
   await pub.getByTestId('find-btn').click();
   await expect(pub.getByTestId('employee-card')).toContainText('Collision PSO');
   await pub.goto('#/'); await pub.goto('#/tshirt-registration');
-  await pub.getByTestId('role-RH').click();
+  await pub.getByTestId('role-DSM').click();
   await pub.getByTestId('code-input').fill('47');
   await pub.getByTestId('pin-input').fill('47');
   await pub.getByTestId('find-btn').click();
-  await expect(pub.getByTestId('employee-card')).toContainText('Collision RH');
-  await expect(pub.getByTestId('employee-card')).toContainText('RH');
+  await expect(pub.getByTestId('employee-card')).toContainText('Collision DSM');
   await pub.goto('#/'); await pub.goto('#/tshirt-registration');
-  await pub.getByTestId('role-DSM').click();                       // nobody is DSM 47 → generic failure, no hint
-  await pub.getByTestId('code-input').fill('47');
-  await pub.getByTestId('pin-input').fill('47');
-  await pub.getByTestId('find-btn').click();
-  await expect(pub.getByTestId('status-verification_failed')).toBeVisible();
-  await pub.getByTestId('pin-input').fill('48');
-  await pub.getByTestId('role-RH').click();
-  await pub.getByTestId('find-btn').click();
-  await expect(pub.getByTestId('status-verification_failed')).toBeVisible();
+  await expect(pub.getByTestId('role-group').getByRole('radio')).toHaveCount(2);   // only PSO and DSM
+  await expect(pub.getByTestId('role-RH')).toHaveCount(0);
   expect(sql("select count(*) from tshirt_submissions t join employees e on e.id=t.employee_id where e.employee_code='47'")).toBe('0');
   await ctx.close();
 });

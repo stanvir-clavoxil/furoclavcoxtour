@@ -41,9 +41,8 @@ export const DEFAULT_SETTINGS = {
 
 export const MAX_UPLOAD_MB = Number(env.VITE_MAX_UPLOAD_MB || 15);
 export const SIZES = ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
-// Codes are unique per role (the same code can belong to a PSO and to an RH).
+// Codes are unique per role.
 export const ROLES = [
   { id: 'PSO', label: 'PSO', hint: 'Pharmaceutical Sales Officer' },
   { id: 'DSM', label: 'DSM', hint: 'District Sales Manager' },
-  { id: 'RH', label: 'RH', hint: 'Regional Head' },
 ];

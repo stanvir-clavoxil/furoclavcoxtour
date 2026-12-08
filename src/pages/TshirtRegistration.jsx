@@ -17,7 +17,7 @@ export default function TshirtRegistration() {
   const s = useSettings();
   const [zoom, setZoom] = useState(false);
   const [step, setStep] = useState(0);
-  const [role, setRole] = useState(null);     // 'PSO' | 'DSM' | 'RH' — codes are unique per role
+  const [role, setRole] = useState(null);     // 'PSO' | 'DSM' — codes are unique per role
   const [code, setCode] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,7 +114,7 @@ export default function TshirtRegistration() {
                 <form onSubmit={onFind} className="card p-5 sm:p-6 space-y-4" noValidate>
                   <fieldset>
                     <legend className="label">1. I am a…</legend>
-                    <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Your role" data-testid="role-group">
+                    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Your role" data-testid="role-group">
                       {ROLES.map((r) => (
                         <button key={r.id} type="button" role="radio" aria-checked={role === r.id} data-testid={`role-${r.id}`}
                                 onClick={() => { setRole(r.id); if (status === 'role_required' || status === 'invalid_role') setStatus(null); }}

@@ -23,8 +23,8 @@ Date: 7 December 2026 (BST, UTC+6). Every test was run on the build box. All tes
 - 5 wrong PINs lock that code for 15 minutes (even the correct PIN is refused while locked)
 - submission: size required, invalid size rejected, wrong PIN rejected, all six sizes S..XXXL saved
 - duplicate submission refused (allow_size_update = false); previous size shown only after PIN
-- DB constraints: unique employee_id on submissions, size CHECK, designation CHECK (PSO/DSM/RH), unique (designation, employee_code)
-- role-scoped codes: PSO 47 vs RH 47 resolve to different people, wrong role fails generically, independent submissions, import role+code duplicates, PIN = own code (admin_set_pins_to_code), PIN not in audit logs
+- DB constraints: unique employee_id on submissions, size CHECK, designation CHECK (PSO/DSM), unique (designation, employee_code)
+- role-scoped codes: PSO 47 vs DSM 47 resolve to different people; RH designation/role rejected, wrong role fails generically, independent submissions, import role+code duplicates, PIN = own code (admin_set_pins_to_code), PIN not in audit logs
 - admin correction saved with reason; audit shows public submission (actor null) and admin correction old→new
 - admin reset submission + audit
 - admin edits employee info and deactivates employee (audited)

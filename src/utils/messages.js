@@ -1,8 +1,8 @@
 // Friendly, non-technical messages for every status the backend can return.
 export const MESSAGES = {
   ok: { tone: 'success', title: 'Done', text: '' },
-  role_required: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO, DSM or RH first, then enter your code.' },
-  invalid_role: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO, DSM or RH first, then enter your code.' },
+  role_required: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO or DSM first, then enter your code.' },
+  invalid_role: { tone: 'error', title: 'Please choose your role', text: 'Tap PSO or DSM first, then enter your code.' },
   invalid_code: { tone: 'error', title: 'Invalid employee code', text: 'Please check your DSM/PSO code. Use only letters, numbers, and the characters . _ / - (no spaces needed).' },
   not_found: { tone: 'error', title: 'Employee not found', text: 'We could not find this DSM/PSO code. Please check the code, including any leading zeros, or contact your regional admin.' },
   inactive: { tone: 'warning', title: 'Inactive employee', text: 'This employee record is not active for the celebration. Please contact your regional admin.' },
