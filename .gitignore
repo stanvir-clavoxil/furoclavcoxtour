@@ -33,3 +33,4 @@ dist-e2e/
 tmp-frames/
 scripts/convert-approved-assets.mjs
 scripts/analyze-frames.mjs
+live-check/

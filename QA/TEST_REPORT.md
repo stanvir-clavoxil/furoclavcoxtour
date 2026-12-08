@@ -1,3 +1,51 @@
+# Test Report — Upgrade of 8 December 2026 (photos, roles, Grand Raffle Draw)
+
+All times are BST (UTC+6).
+
+## Local (synthetic data only)
+| Suite | Result |
+|---|---|
+| SQL / RLS (`supabase/tests/run_local_tests.sh`) | **53 PASS**: 35 existing + 15 raffle/photo + 3 concurrency |
+| Full-stack e2e (`tests/local-backend/run-e2e.sh`: Postgres + PostgREST + Deno edge functions + storage emulator + browser) | **19/19 passed** |
+| UI suite (`npx playwright test`; mobile, tablet, desktop) | **104/104 passed**. One export test timed out once under load (the known font-wait flake) and passed on rerun |
+
+**SQL tests:**
+* raffle CSPRNG uniformity: chi-square over 70,000 samples, plus a 500-draw end-to-end fairness check
+* unique winners and draw order, idempotent retries, redraw (the voided person is excluded), pause/resume, complete, gift collection
+* protection of completed production sessions, anon denial, and role checks for all 5 roles
+* photo RPCs and path rules
+* concurrency: 12 parallel draws with different keys give exactly 1 winner; 12 parallel retries with the same key give 1 draw and 11 replays
+
+**E2E tests:**
+* PIN step (find → verify → details); optional photo during registration; private storage (no public read); replaced photo objects deleted; photo-only update
+* admin single upload and bulk ZIP, with ambiguous, unmatched and invalid files
+* a full rehearsal with 3 gifts: presentation sync (announce → draw → rolling → reveal), redraw with reason, confirm, top-3 and grand reveals, final screen "3 GIFTS. 3 LUCKY STARS."
+* a 1920×1080 PNG winner card, the 4-sheet raffle Excel, gift coordinator collection, operator Reset Rehearsal
+* viewer is read-only; anon gets status only
+* the existing registration, Excel and settings tests
+
+## Production (live, read-only; no submissions, photos or production sessions created)
+* **Database.** Migration `roles_photos_raffle` and `raffle_fk_indexes` applied. The employee table checksum is identical before and after, with 168 employees (126 PSO / 42 DSM); submissions are 0. Sharif remains `super_admin`; there was no `admin` row to convert.
+  * Buckets: `employee-photos` is private, `raffle-gifts` is public.
+  * Realtime publication: `raffle_live_state`, `raffle_winners`.
+* **Edge functions.** `employee-photo` v1 is deployed and answers a wrong code with a generic `verification_failed`. `admin-users` v2 is deployed.
+* **Site** (https://stanvir-clavoxil.github.io/furoclavcoxtour/), checked on mobile 390×844 and desktop:
+  * the logo loads in the header and hero, there are 4 home cards, and the raffle badge says "Coming Soon"
+  * `#/raffle` shows "Coming Soon"
+  * a PSO lookup with code + PIN reached the details, photo and size steps and stopped **before submit**
+  * the admin login renders; the presentation route refuses a signed-in-less visitor
+  * no JavaScript errors
+* **Anon API.** Raffle tables are refused (401). A public URL for the private photo bucket is not served.
+* **Rehearsal.** A full rehearsal was run against the production RPCs as the super admin inside a transaction that was rolled back:
+  * 5 gifts, one idempotent replay, one redraw (absent), 5 confirmed, 6 distinct selections, final, complete, gift collected
+  * 0 real employees in the rehearsal; Reset Rehearsal removed it
+  * nothing persisted
+  * The presentation UI on the live site was **not** driven, because no admin password is available to the bot. It is covered by the local e2e.
+* **Cleanup.** Rate-limit rows created by these checks were deleted.
+* **Advisors.** Security shows only the intended `SECURITY DEFINER` RPC warnings (public lookup/submit/status; admin RPCs that check roles inside) and "leaked password protection" (a dashboard setting). Performance: the 2 unindexed FKs were fixed; only unused-index INFO notes remain.
+
+---
+
 # QA / Test Report — Furoclav Celebration 2026 portal
 
 Date: 7 December 2026 (BST, UTC+6). Every test was run on the build box. All test data is synthetic: test employees are named "Test Employee …", and the test frames are generated in `tests/fixtures/generated/`, which is never shipped.
