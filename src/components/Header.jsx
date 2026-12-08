@@ -5,10 +5,10 @@ import Logo from './Logo';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
-  { to: '/profile-picture', label: 'Profile Picture' },
-  { to: '/timeline-photo', label: 'Timeline Photo' },
   { to: '/tshirt-registration', label: 'T-shirt & Photo' },
   { to: '/raffle', label: 'Grand Raffle Draw' },
+  { to: '/profile-picture', label: 'Profile Picture' },
+  { to: '/timeline-photo', label: 'Timeline Photo' },
 ];
 
 export default function Header() {

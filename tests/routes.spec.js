@@ -80,3 +80,18 @@ test('approved frames shown on homepage cards when present (synthetic test frame
   await expect(page.getByTestId('card-profile').locator('img')).toBeVisible();
   await expect(page.getByTestId('card-timeline').locator('img')).toBeVisible();
 });
+
+test('module order: T-shirt Size, Grand Raffle Draw, Profile Picture, Timeline Photo (cards and header nav)', async ({ page }, info) => {
+  await page.goto('#/');
+  const cards = page.locator('[data-testid^="card-"]');
+  await expect(cards).toHaveCount(4);
+  const labels = await cards.evaluateAll((els) => els.map((e) => `${e.innerText.match(/\b0\d\b/)?.[0] || ''} ${e.querySelector('h3')?.innerText.trim() || ''}`));
+  expect(labels).toEqual(['01 T-shirt Size & Photo', '02 Grand Raffle Draw', '03 Create Profile Picture', '04 Create Timeline Photo']);
+  const order = ['Home', 'T-shirt & Photo', 'Grand Raffle Draw', 'Profile Picture', 'Timeline Photo', 'Admin Login'];
+  if (info.project.name === 'desktop') {
+    expect(await page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts()).toEqual(order);
+  } else {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    expect((await page.locator('#mobile-nav').getByRole('link').allInnerTexts()).map((t) => t.trim())).toEqual(order);
+  }
+});
