@@ -46,7 +46,7 @@ export default function WinnersTab({ L }) {
     setBusy('report');
     try {
       const [participants, audit] = await Promise.all([getParticipants(L.session.id), getAudit(L.session.id)]);
-      const wb = await buildRaffleReport({ session: L.session, gifts: L.gifts, winners: L.winners, participants, audit });
+      const wb = await buildRaffleReport({ raffle: { session: L.session, gifts: L.gifts, winners: L.winners, participants, audit } });
       await saveReport(wb, L.session.is_rehearsal ? REPORT_FILES.raffle.replace('.xlsx', '_REHEARSAL.xlsx') : REPORT_FILES.raffle);
     } catch { setMsg({ code: 'export_failed' }); } finally { setBusy(null); }
   };

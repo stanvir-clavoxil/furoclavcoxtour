@@ -97,7 +97,8 @@ export async function renderWinnerCard({ winner, size, photoUrl, logoUrl }) {
 export function canvasBlob(canvas, type = 'image/png') {
   return new Promise((res) => canvas.toBlob(res, type, 0.92));
 }
-export const cardFilename = (winner, sizeId, ext) => `Furoclav_Raffle_Winner_Gift${String(winner.gift_number).padStart(2, '0')}_${String(winner.employee_code).replace(/[^A-Za-z0-9_-]/g, '')}_${sizeId}.${ext}`;
+// Suggested filename: Furoclav_Lucky_Winner_Gift_15.png (gift number; size suffix only for non-square cards, ext for JPG)
+export const cardFilename = (winner, sizeId, ext) => `Furoclav_Lucky_Winner_Gift_${winner.gift_number}${sizeId && sizeId !== 'square' ? `_${sizeId}` : ''}.${ext}`;
 
 // All confirmed winners on one 1920×1080 poster
 export async function renderPoster(winners, photoUrls, logoUrl) {

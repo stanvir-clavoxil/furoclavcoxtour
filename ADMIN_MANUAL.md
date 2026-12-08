@@ -36,12 +36,18 @@ These work as before: **Employee Master** (Excel import with preview), **T-shirt
 **Campaign Assets** (previously Frame Management) lets you replace the logo, the frames and the T-shirt image, or restore the approved defaults. The official Furoclav logo is the default; use it unaltered.
 
 ## Reports (Admin → Reports)
-1. **Furoclav_Campaign_Master_Report_2026.xlsx** has every employee with size, photo status and raffle result, plus region and designation summaries.
-2. **Furoclav_Tshirt_Size_2026.xlsx** is the procurement workbook (under **Excel Export**).
-3. **Furoclav_Employee_Photo_Status_2026.xlsx** lists photo status and missing photos, with a region summary.
-4. **Furoclav_Grand_Raffle_Results_2026.xlsx** has the winners, every draw attempt (with redraw reasons), the participants and the audit trail.
+Every report is built live from the latest database data. Codes are stored as text (leading zeros kept) and times are Bangladesh Standard Time (BST). Reports never contain photo links, URLs or credentials. Headers are sea blue (#007EA7) with white bold text, the header row is frozen, and filters are on.
 
-In every report, codes are stored as text, so leading zeros are kept.
+| # | Report | File | Worksheets |
+|---|---|---|---|
+| 01 | T-shirt registration report | **Furoclav_Tshirt_Size_2026.xlsx** | **T-shirt Registration** (DSM/PSO Code, Full Name, Designation, Region Name, Size; every employee, size blank when pending), Submitted Employees, Pending Employees, Size Summary, Region-wise Summary, Designation-wise Summary, Submission Log |
+| 02 | Employee photograph status | **Furoclav_Employee_Photo_Status_2026.xlsx** | Photo Status (DSM/PSO Code, Full Name, Designation, Region Name, Photo Status, Upload Date) |
+| 03 | Raffle winner report | **Furoclav_Raffle_Draw_Winners_2026.xlsx** | **Winners** (Gift No., Gift Name, DSM/PSO Code, Full Name, Designation, Region Name, Photo Status, Draw Time, Winner Status, Collection Status), Eligible Participants, Gift Summary, Region-wise Winners, Designation-wise Winners, Gift Collection, Draw Audit Log |
+| 04 | Combined campaign report | **Furoclav_Celebration_2026_Master_Report.xlsx** | Employee Master, T-shirt Submissions, Pending T-shirt Submissions, T-shirt Size Summary, Region-wise T-shirt Summary, Employee Photo Status, Raffle Participants, Raffle Winners, Gift Collection, Campaign Summary, Audit Logs |
+
+For reports 03 and 04, choose the raffle session at the top of the Reports page. By default they use the current or latest production session. A rehearsal export adds `_REHEARSAL` to the file name.
+
+Other downloads: winner cards are **Furoclav_Lucky_Winner_Gift_<gift no.>.png** (square; `_portrait` / `_landscape` for the other sizes, `.jpg` for JPG). The profile picture is **Furoclav_Profile_Picture_2026.png** and the timeline photo is **Furoclav_Timeline_Photo_2026.png**.
 
 ## Dashboard
 All figures are live database counts, with no sample data. It shows:

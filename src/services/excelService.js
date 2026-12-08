@@ -257,8 +257,8 @@ export async function buildProcurementWorkbook({ master, history = [] }, ExcelJS
   const submitted = active.filter((e) => e.size);
   const pending = active.filter((e) => !e.size);
 
-  // 01 Complete Master — exactly 5 columns
-  const ws1 = wb.addWorksheet('Complete Master');
+  // 01 Primary sheet — T-shirt Registration (exactly 5 columns)
+  const ws1 = wb.addWorksheet('T-shirt Registration');
   ws1.addRow(MASTER_COLUMNS);
   active.forEach((e) => ws1.addRow([e.employee_code, e.full_name, e.designation, e.region_name, e.size || null]));
   styleSheet(ws1, { widths: [16, 32, 16, 24, 8], textCols: [1] });
@@ -281,7 +281,6 @@ export async function buildProcurementWorkbook({ master, history = [] }, ExcelJS
   SIZES.forEach((s) => ws4.addRow([s, submitted.filter((e) => e.size === s).length]));
   const t4 = ws4.addRow(['Grand Total', { formula: `SUM(B2:B${SIZES.length + 1})`, result: submitted.length }]);
   styleSheet(ws4, { widths: [16, 16] });
-  ws4.autoFilter = undefined;
   styleTotal(t4);
 
   // 05 Region-wise
@@ -371,7 +370,10 @@ export async function buildSheets(sheets, ExcelJSArg) {
     ws.addRow(s.header);
     s.rows.forEach((r) => { const row = ws.addRow(r); if (s.wrapCol) row.getCell(s.wrapCol).alignment = { wrapText: true, vertical: 'top' }; });
     styleSheet(ws, { widths: s.widths || s.header.map(() => 18), textCols: s.textCols || [] });
+    const lastData = ws.rowCount;
     if (s.totalRow) styleTotal(ws.addRow(s.totalRow));
+    if (s.filter === false) ws.autoFilter = undefined;
+    else ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, lastData), column: s.header.length } };
   }
   return wb;
 }
@@ -418,66 +420,221 @@ function regionRows(active) {
   });
 }
 
-/** Report 1 — Furoclav_Campaign_Master_Report_2026.xlsx */
-export async function buildMasterReport({ master, winners = [] }, ExcelJSArg) {
-  const active = master.filter((e) => e.is_active !== false).sort(bySortRegion);
-  const win = new Map(winners.map((w) => [w.employee_id, w]));
-  const tot = (f) => active.filter(f).length;
-  return buildSheets([
-    { name: 'Employee Master', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'T-shirt Size', 'T-shirt Status', 'Size Submitted At (BST)', 'Photo Status', 'Photo Uploaded At (BST)', 'Raffle Result'],
-      rows: active.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name, e.size || '', e.size ? 'Submitted' : 'Pending', excelBST(e.submitted_at), photoLabel(e), excelBST(e.photo_uploaded_at), win.has(e.id) ? (win.get(e.id).gift_number === 1 ? 'Winner — Grand Prize' : `Winner — Gift No. ${win.get(e.id).gift_number}`) : '']),
-      widths: [16, 30, 14, 24, 12, 14, 22, 14, 22, 24], textCols: [1] },
-    { name: 'Region Summary', header: ['Region', 'Total Employees', 'Size Submitted', 'Size Pending', 'Size Completion %', 'Photos Uploaded', 'Photos Missing', 'Photo Completion %'],
-      rows: regionRows(active), widths: [26, 16, 16, 14, 18, 16, 16, 18],
-      totalRow: ['Grand Total', active.length, tot((e) => e.size), tot((e) => !e.size), pct(tot((e) => e.size), active.length), tot((e) => e.has_photo), tot((e) => !e.has_photo), pct(tot((e) => e.has_photo), active.length)] },
-    { name: 'Designation Summary', header: ['Designation', 'Total Employees', 'Size Submitted', 'Size Pending', 'Photos Uploaded', 'Photos Missing'],
-      rows: ['PSO', 'DSM'].map((d) => { const x = active.filter((e) => e.designation === d); return [d, x.length, x.filter((e) => e.size).length, x.filter((e) => !e.size).length, x.filter((e) => e.has_photo).length, x.filter((e) => !e.has_photo).length]; }),
-      widths: [16, 16, 16, 14, 16, 16] },
-  ], ExcelJSArg);
+
+// Audit "Details": readable "field: value" text. Internal ids, URLs/paths, hashes and secrets are dropped.
+const HIDDEN_KEY = /(^id$|_id$|hash|token|secret|password|pin|_url$|^path$|_path$)/i;
+function auditDetails(v) {
+  if (v == null) return '';
+  if (typeof v !== 'object') return String(v);
+  const parts = [];
+  for (const [k, val] of Object.entries(v)) {
+    if (HIDDEN_KEY.test(k)) continue;
+    let t = val == null ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val);
+    if (/https?:\/\/|storage\/v1/i.test(t)) t = '(file)';
+    parts.push(`${k.replace(/^_/, '').replaceAll('_', ' ')}: ${t}`);
+  }
+  return parts.join('; ').slice(0, 1000);
 }
 
-/** Report 3 — Furoclav_Employee_Photo_Status_2026.xlsx (no photo URLs are exported) */
+// ═══════════════════════ Section 33 — the four Excel reports ═══════════════════════
+const CODE_HEAD = ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name'];
+const SIZE_ROWS = ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+const uploadDate = (v) => excelBST(v);                  // 'YYYY-MM-DD HH:MM' BST
+const giftNo = (n) => n;
+const byGiftDesc = (a, b) => b.gift_number - a.gift_number || (a.draw_attempt || 0) - (b.draw_attempt || 0);
+const winnerStatusLabel = (w) => ({ selected: 'Selected — awaiting confirmation', confirmed: 'Confirmed', voided: 'Voided (redrawn)' }[w.winner_status] || w.winner_status || '');
+const collectionLabel = (w) => ({ collected: 'Collected', pending: 'Pending Collection', not_applicable: '' }[w.gift_collection_status] || '');
+const snap = (w) => w.raffle_participants || {};
+const winnerPhoto = (w, photoIds) => {
+  if (w.photo_path) return 'Uploaded';
+  const id = w.employee_id || snap(w).employee_id;
+  return id && photoIds.has(id) ? 'Uploaded' : 'Missing';
+};
+const groupCount = (list, key) => {
+  const m = new Map();
+  list.forEach((x) => { const k = key(x) || ''; m.set(k, (m.get(k) || 0) + 1); });
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+};
+
+// Shared T-shirt sheet bodies -------------------------------------------------
+function sizeSummarySheet(active) {
+  const sub = active.filter((e) => e.size);
+  return { header: ['Size', 'Total Quantity'], rows: SIZE_ROWS.map((s) => [s, sub.filter((e) => e.size === s).length]),
+    totalRow: ['Grand Total', sub.length], widths: [16, 16] };
+}
+function regionTshirtSheet(active) {
+  const regions = [...new Set(active.map((e) => e.region_name))].sort((a, b) => (a || '').localeCompare(b || ''));
+  const rows = regions.map((r) => {
+    const inR = active.filter((e) => e.region_name === r);
+    const sub = inR.filter((e) => e.size);
+    return [r, inR.length, ...SIZE_ROWS.map((s) => sub.filter((e) => e.size === s).length), sub.length, inR.length - sub.length, pct(sub.length, inR.length)];
+  });
+  const sub = active.filter((e) => e.size);
+  return { header: ['Region Name', 'Total Employees', ...SIZE_ROWS, 'Total Submitted', 'Pending', 'Completion %'], rows,
+    totalRow: ['Grand Total', active.length, ...SIZE_ROWS.map((s) => sub.filter((e) => e.size === s).length), sub.length, active.length - sub.length, pct(sub.length, active.length)],
+    widths: [26, 16, 8, 8, 8, 8, 8, 8, 16, 10, 14] };
+}
+function photoStatusRows(active) {
+  return active.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name, photoLabel(e), uploadDate(e.photo_uploaded_at)]);
+}
+
+// Raffle sheet bodies ----------------------------------------------------------
+function raffleParts(session, gifts, winners, participants, photoIds) {
+  const g = new Map(gifts.map((x) => [x.id, x]));
+  const giftName = (w) => g.get(w.gift_id)?.gift_name || (w.gift_number === 1 ? 'Grand Prize' : `Gift No. ${w.gift_number}`);
+  const confirmed = winners.filter((w) => w.winner_status === 'confirmed').sort(byGiftDesc);
+  const giftNumbers = gifts.length ? gifts.map((x) => x.gift_number).sort((a, b) => b - a)
+    : Array.from({ length: session?.total_gifts || 0 }, (_, i) => (session.total_gifts - i));
+  // primary: one row per gift; the current (selected/confirmed) winner, else blank
+  const primary = giftNumbers.map((n) => {
+    const w = winners.find((x) => x.gift_number === n && x.winner_status !== 'voided');
+    const gf = gifts.find((x) => x.gift_number === n);
+    const name = gf?.gift_name || (n === 1 ? 'Grand Prize' : `Gift No. ${n}`);
+    if (!w) return [giftNo(n), name, '', '', '', '', '', '', '', ''];
+    const p = snap(w);
+    return [giftNo(n), name, p.employee_code_snapshot, p.full_name_snapshot, p.designation_snapshot, p.region_name_snapshot,
+      winnerPhoto(w, photoIds), excelBST(w.selected_at), winnerStatusLabel(w), collectionLabel(w)];
+  });
+  const winnerHead = ['Gift No.', 'Gift Name', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Photo Status', 'Draw Time', 'Winner Status', 'Collection Status'];
+  const collectionRows = confirmed.map((w) => {
+    const p = snap(w);
+    return [giftNo(w.gift_number), giftName(w), p.employee_code_snapshot, p.full_name_snapshot, p.designation_snapshot, p.region_name_snapshot, collectionLabel(w), excelBST(w.collected_at)];
+  });
+  const collectionHead = ['Gift No.', 'Gift Name', ...CODE_HEAD, 'Collection Status', 'Collected At (BST)'];
+  return { g, giftName, confirmed, primary, winnerHead, collectionRows, collectionHead };
+}
+
+/** Report 02 — Furoclav_Employee_Photo_Status_2026.xlsx */
 export async function buildPhotoReport({ master }, ExcelJSArg) {
   const active = master.filter((e) => e.is_active !== false).sort(bySortRegion);
-  const row = (e) => [e.employee_code, e.full_name, e.designation, e.region_name, photoLabel(e), excelBST(e.photo_uploaded_at), sourceLabel(e.photo_source)];
-  const head = ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Photo Status', 'Uploaded At (BST)', 'Upload Source'];
   return buildSheets([
-    { name: 'Photo Status', header: head, rows: active.map(row), widths: [16, 30, 14, 24, 14, 22, 24], textCols: [1] },
-    { name: 'Missing Photos', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name'], rows: active.filter((e) => !e.has_photo).map((e) => [e.employee_code, e.full_name, e.designation, e.region_name]), widths: [16, 30, 14, 24], textCols: [1] },
-    { name: 'Region Summary', header: ['Region', 'Total Employees', 'Photos Uploaded', 'Photos Missing', 'Completion %'],
-      rows: regionRows(active).map((r) => [r[0], r[1], r[5], r[6], r[7]]), widths: [26, 16, 16, 16, 14],
-      totalRow: ['Grand Total', active.length, active.filter((e) => e.has_photo).length, active.filter((e) => !e.has_photo).length, pct(active.filter((e) => e.has_photo).length, active.length)] },
+    { name: 'Photo Status', header: [...CODE_HEAD, 'Photo Status', 'Upload Date'], rows: photoStatusRows(active), widths: [16, 30, 14, 24, 14, 20], textCols: [1] },
   ], ExcelJSArg);
 }
 
-/** Report 4 — Furoclav_Grand_Raffle_Results_2026.xlsx */
-export async function buildRaffleReport({ session, gifts, winners, participants, audit }, ExcelJSArg) {
-  const g = new Map(gifts.map((x) => [x.id, x]));
-  const p = (w) => w.raffle_participants || {};
-  const collect = (w) => ({ collected: 'Collected', pending: 'Not yet collected' }[w.gift_collection_status] || '');
-  const confirmed = winners.filter((w) => w.winner_status === 'confirmed').sort((a, b) => b.gift_number - a.gift_number);
-  const label = (n) => (n === 1 ? 'Grand Prize' : `Gift No. ${n}`);
+/** Report 03 — Furoclav_Raffle_Draw_Winners_2026.xlsx
+ *  raffle = { session, gifts, winners, participants, audit } (null when no session exists) */
+export async function buildRaffleReport({ raffle }, ExcelJSArg) {
+  const ExcelJS = ExcelJSArg || await loadExcel();
+  if (!raffle || !raffle.session) {
+    return buildSheets([{ name: 'Winners', header: ['Gift No.', 'Gift Name', ...CODE_HEAD, 'Photo Status', 'Draw Time', 'Winner Status', 'Collection Status'],
+      rows: [['', '', '', '', '', '', '', '', 'No raffle session yet', '']], widths: [20, 22, 16, 30, 14, 24, 14, 20, 30, 20] }], ExcelJS);
+  }
+  const { session, gifts = [], winners = [], participants = [], audit = [], photoIds = new Set() } = raffle;
+  const R = raffleParts(session, gifts, winners, participants, photoIds);
+  const eligible = participants.filter((p) => p.eligibility_status !== 'excluded');
   return buildSheets([
-    { name: 'Winners', header: ['Gift', 'Gift Name', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Draw Attempt', 'Selected At (BST)', 'Confirmed At (BST)', 'Gift Collection', 'Collected At (BST)'],
-      rows: confirmed.map((w) => [label(w.gift_number), g.get(w.gift_id)?.gift_name || '', p(w).employee_code_snapshot, p(w).full_name_snapshot, p(w).designation_snapshot, p(w).region_name_snapshot, w.draw_attempt, excelBST(w.selected_at), excelBST(w.confirmed_at), collect(w), excelBST(w.collected_at)]),
-      widths: [14, 24, 16, 30, 14, 24, 12, 22, 22, 18, 22], textCols: [3] },
-    { name: 'All Draw Attempts', header: ['Gift', 'Draw Attempt', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Result', 'Eligible Candidates', 'Selected At (BST)', 'Voided At (BST)', 'Redraw Reason'],
-      rows: [...winners].sort((a, b) => b.gift_number - a.gift_number || a.draw_attempt - b.draw_attempt).map((w) => [label(w.gift_number), w.draw_attempt, p(w).employee_code_snapshot, p(w).full_name_snapshot, p(w).designation_snapshot, p(w).region_name_snapshot, { selected: 'Selected (awaiting confirmation)', confirmed: 'Confirmed', voided: 'Voided — redrawn' }[w.winner_status], w.eligible_candidate_count, excelBST(w.selected_at), excelBST(w.voided_at), w.void_reason || '']),
-      widths: [14, 12, 16, 30, 14, 24, 24, 18, 22, 22, 40], textCols: [3] },
-    { name: 'Participants', header: ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Eligibility', 'Exclusion Reason'],
-      rows: participants.map((x) => [x.employee_code_snapshot, x.full_name_snapshot, x.designation_snapshot, x.region_name_snapshot, x.eligibility_status === 'eligible' ? 'Eligible' : 'Excluded', x.exclusion_reason || '']),
-      widths: [16, 30, 14, 24, 12, 40], textCols: [1] },
-    { name: 'Session & Audit', header: ['Time (BST)', 'Action', 'Reason', 'Eligible Candidates', 'Algorithm', 'Details'],
-      rows: [[excelBST(session.created_at), `Session "${session.session_name}" (${session.is_rehearsal ? 'REHEARSAL' : 'production'}) — status ${session.status}`, '', session.eligible_participant_count ?? '', '', ''],
-        ...[...audit].reverse().map((a) => [excelBST(a.created_at), a.action_type.replaceAll('_', ' '), a.reason || '', a.eligible_candidate_count ?? '', a.algorithm_version || '', a.new_value ? JSON.stringify(a.new_value) : ''])],
-      widths: [22, 26, 30, 18, 36, 60] },
+    { name: 'Winners', header: R.winnerHead, rows: R.primary, widths: [20, 22, 16, 30, 14, 24, 14, 20, 30, 20], textCols: [3] },
+    { name: 'Eligible Participants', header: [...CODE_HEAD, 'Eligibility', 'Exclusion Reason', 'Attendance'],
+      rows: participants.map((p) => [p.employee_code_snapshot, p.full_name_snapshot, p.designation_snapshot, p.region_name_snapshot,
+        p.eligibility_status === 'excluded' ? 'Excluded' : 'Eligible', p.exclusion_reason || '',
+        p.attendance_status && p.attendance_status !== 'not_tracked' ? p.attendance_status : '']),
+      totalRow: [`Total: ${participants.length} · Eligible: ${eligible.length} · Excluded: ${participants.length - eligible.length}`],
+      widths: [16, 30, 14, 24, 12, 30, 14], textCols: [1] },
+    { name: 'Gift Summary', header: ['Gift No.', 'Gift Name', 'Gift Status', 'Winner', 'Winner Status', 'Draw Attempts', 'Collection Status'],
+      rows: [...gifts].sort((a, b) => b.gift_number - a.gift_number).map((gf) => {
+        const cur = winners.find((w) => w.gift_number === gf.gift_number && w.winner_status !== 'voided');
+        const attempts = winners.filter((w) => w.gift_number === gf.gift_number).length;
+        return [giftNo(gf.gift_number), gf.gift_name, { pending: 'Pending', selected: 'Drawn — awaiting confirmation', completed: 'Completed' }[gf.status] || gf.status,
+          cur ? snap(cur).full_name_snapshot : '', cur ? winnerStatusLabel(cur) : '', attempts, cur && cur.winner_status === 'confirmed' ? collectionLabel(cur) : ''];
+      }), widths: [20, 22, 28, 30, 30, 14, 20] },
+    { name: 'Region-wise Winners', header: ['Region Name', 'Winners'], rows: groupCount(R.confirmed, (w) => snap(w).region_name_snapshot),
+      totalRow: ['Grand Total', R.confirmed.length], widths: [26, 12] },
+    { name: 'Designation-wise Winners', header: ['Designation', 'Winners'], rows: groupCount(R.confirmed, (w) => snap(w).designation_snapshot),
+      totalRow: ['Grand Total', R.confirmed.length], widths: [18, 12] },
+    { name: 'Gift Collection', header: R.collectionHead, rows: R.collectionRows,
+      totalRow: [`Total confirmed winners: ${R.confirmed.length} · Collected: ${R.confirmed.filter((w) => w.gift_collection_status === 'collected').length} · Pending Collection: ${R.confirmed.filter((w) => w.gift_collection_status !== 'collected').length}`], widths: [20, 22, 16, 30, 14, 24, 20, 22], textCols: [3] },
+    { name: 'Draw Audit Log', header: ['Time (BST)', 'Action', 'Gift No.', 'Reason', 'Eligible Candidates', 'Algorithm', 'Details'],
+      rows: [[excelBST(session.created_at), `Session "${session.session_name}" (${session.is_rehearsal ? 'REHEARSAL' : 'production'}) — status ${session.status}`, '', '', session.eligible_participant_count ?? '', '', ''],
+        ...[...audit].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map((a) => [excelBST(a.created_at), String(a.action_type || '').replaceAll('_', ' '),
+          a.gift_id ? (R.g.get(a.gift_id)?.gift_number ?? '') : '', a.reason || '', a.eligible_candidate_count ?? a.candidate_count ?? '', a.algorithm_version || '',
+          auditDetails(a.new_value)])],
+      widths: [20, 30, 20, 30, 18, 36, 60] },
+  ], ExcelJS);
+}
+
+/** Report 04 — Furoclav_Celebration_2026_Master_Report.xlsx
+ *  audit = all audit_logs rows; raffleAudit = raffle_audit_logs of the chosen session */
+export async function buildMasterReport({ master, raffle = null, audit = [], admins = [] }, ExcelJSArg) {
+  const active = master.filter((e) => e.is_active !== false).sort(bySortRegion);
+  const submitted = active.filter((e) => e.size);
+  const pending = active.filter((e) => !e.size);
+  const withPhoto = active.filter((e) => e.has_photo);
+  const empById = new Map(master.map((e) => [e.id, e]));
+  const adminById = new Map(admins.map((a) => [a.user_id, a.full_name || a.email || '']));
+  const has = !!(raffle && raffle.session);
+  const session = has ? raffle.session : null;
+  const photoIds = new Set(withPhoto.map((e) => e.id));
+  const R = raffleParts(session, has ? raffle.gifts || [] : [], has ? raffle.winners || [] : [], has ? raffle.participants || [] : [], photoIds);
+  const participants = has ? raffle.participants || [] : [];
+  const ss = sizeSummarySheet(active);
+  const rt = regionTshirtSheet(active);
+  const collected = R.confirmed.filter((w) => w.gift_collection_status === 'collected').length;
+  const summary = [
+    ['Total employees', active.length],
+    ['Total PSOs', active.filter((e) => e.designation === 'PSO').length],
+    ['Total DSMs', active.filter((e) => e.designation === 'DSM').length],
+    ['T-shirt sizes submitted', submitted.length],
+    ['Pending T-shirt submissions', pending.length],
+    ['T-shirt registration completion %', pct(submitted.length, active.length)],
+    ['Employees with photographs', withPhoto.length],
+    ['Employees without photographs', active.length - withPhoto.length],
+    ['Photograph completion %', pct(withPhoto.length, active.length)],
+    ['Raffle session', has ? `${session.session_name}${session.is_rehearsal ? ' (REHEARSAL)' : ''} — ${session.status}` : 'No raffle session yet'],
+    ['Eligible raffle participants', participants.filter((p) => p.eligibility_status !== 'excluded').length],
+    ['Total gifts', has ? session.total_gifts : 0],
+    ['Confirmed raffle winners', R.confirmed.length],
+    ['Remaining gifts', has ? Math.max(0, session.total_gifts - R.confirmed.length) : 0],
+    ['Gifts collected', collected],
+    ['Pending gift collection', R.confirmed.length - collected],
+    ['Report generated (BST)', excelBST(new Date())],
+  ];
+  const raffleAudit = has ? raffle.audit || [] : [];
+  const auditRows = [
+    ...audit.map((a) => {
+      const e = empById.get(a.employee_id);
+      return [excelBST(a.created_at), 'Campaign', String(a.action_type || '').replaceAll('_', ' '), e ? `${e.designation} ${e.employee_code} — ${e.full_name}` : '',
+        a.actor_type === 'public' ? 'Employee' : (adminById.get(a.actor_id) || 'Admin'), '', auditDetails(a.new_value)];
+    }),
+    ...raffleAudit.map((a) => [excelBST(a.created_at), 'Raffle', String(a.action_type || '').replaceAll('_', ' '), '', adminById.get(a.administrator_id) || 'Admin', a.reason || '', auditDetails(a.new_value)]),
+  ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  return buildSheets([
+    { name: 'Employee Master', header: [...CODE_HEAD, 'T-shirt Size', 'Photo Status'], rows: active.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name, e.size || '', photoLabel(e)]),
+      widths: [16, 30, 14, 24, 12, 14], textCols: [1] },
+    { name: 'T-shirt Submissions', header: [...CODE_HEAD, 'Size', 'Submitted At (BST)'],
+      rows: submitted.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name, e.size, excelBST(e.submitted_at)]), widths: [16, 30, 14, 24, 8, 20], textCols: [1] },
+    { name: 'Pending T-shirt Submissions', header: CODE_HEAD, rows: pending.map((e) => [e.employee_code, e.full_name, e.designation, e.region_name]), widths: [16, 30, 14, 24], textCols: [1] },
+    { name: 'T-shirt Size Summary', header: ss.header, rows: ss.rows, totalRow: ss.totalRow, widths: ss.widths },
+    { name: 'Region-wise T-shirt Summary', ...rt },
+    { name: 'Employee Photo Status', header: [...CODE_HEAD, 'Photo Status', 'Upload Date'], rows: photoStatusRows(active), widths: [16, 30, 14, 24, 14, 20], textCols: [1] },
+    { name: 'Raffle Participants', header: [...CODE_HEAD, 'Eligibility', 'Exclusion Reason'],
+      rows: participants.length ? participants.map((p) => [p.employee_code_snapshot, p.full_name_snapshot, p.designation_snapshot, p.region_name_snapshot,
+        p.eligibility_status === 'excluded' ? 'Excluded' : 'Eligible', p.exclusion_reason || '']) : [], widths: [16, 30, 14, 24, 12, 30], textCols: [1] },
+    { name: 'Raffle Winners', header: R.winnerHead, rows: has ? R.primary : [], widths: [20, 22, 16, 30, 14, 24, 14, 20, 30, 20], textCols: [3] },
+    { name: 'Gift Collection', header: R.collectionHead, rows: R.collectionRows,
+      totalRow: [`Total confirmed winners: ${R.confirmed.length} · Collected: ${collected} · Pending Collection: ${R.confirmed.length - collected}`], widths: [20, 22, 16, 30, 14, 24, 20, 22], textCols: [3] },
+    { name: 'Campaign Summary', header: ['Metric', 'Value'], rows: summary, widths: [40, 40] },
+    { name: 'Audit Logs', header: ['Time (BST)', 'Area', 'Action', 'Employee', 'Actor', 'Reason', 'Details'], rows: auditRows, widths: [20, 12, 28, 36, 22, 30, 60] },
   ], ExcelJSArg);
 }
 
 export const REPORT_FILES = {
-  master: 'Furoclav_Campaign_Master_Report_2026.xlsx',
   tshirt: 'Furoclav_Tshirt_Size_2026.xlsx',
   photo: 'Furoclav_Employee_Photo_Status_2026.xlsx',
-  raffle: 'Furoclav_Grand_Raffle_Results_2026.xlsx',
+  raffle: 'Furoclav_Raffle_Draw_Winners_2026.xlsx',
+  master: 'Furoclav_Celebration_2026_Master_Report.xlsx',
 };
+
 export async function saveReport(wb, filename) { return saveWorkbook(wb, filename); }
+
+/** Loads the raffle data for the reports: the chosen session, else the running/latest production session, else the latest session. */
+export async function loadRaffleForReport(sessionId = null) {
+  const svc = await import('./raffleService.js');
+  const sessions = await svc.listSessions();
+  if (!sessions.length) return null;
+  const prod = sessions.filter((x) => !x.is_rehearsal);
+  const session = (sessionId && sessions.find((x) => x.id === sessionId))
+    || prod.find((x) => ['live', 'paused'].includes(x.status)) || prod.find((x) => x.status === 'completed') || prod[0] || sessions[0];
+  const [gifts, winners, participants, audit] = await Promise.all([svc.getGifts(session.id), svc.getWinners(session.id), svc.getParticipants(session.id), svc.getAudit(session.id)]);
+  return { session, gifts, winners, participants, audit };
+}

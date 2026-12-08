@@ -290,8 +290,8 @@ test('Excel export: 7 formatted sheets from live data', async ({ page }, info) =
   const f = info.outputPath('export.xlsx'); await dl.saveAs(f);
   await expect(page.getByTestId('export-ok')).toBeVisible();
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
-  expect(wb.worksheets.map((w) => w.name)).toEqual(['Complete Master', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log']);
-  const m = wb.getWorksheet('Complete Master');
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['T-shirt Registration', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log']);
+  const m = wb.getWorksheet('T-shirt Registration');
   expect(m.getRow(1).values.slice(1)).toEqual(['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Size']);
   expect(m.columnCount).toBe(5);
   expect(m.rowCount).toBe(9);
@@ -593,16 +593,16 @@ test('Grand Raffle rehearsal: draw, presentation sync, redraw, confirm, final, c
   await page.getByTestId('tab-winners').click();
   await expect(page.getByTestId('winner-gallery').locator('[data-testid^="winner-card-"]')).toHaveCount(3);
   const [card] = await Promise.all([page.waitForEvent('download'), page.getByTestId('card-1-landscape-png').click()]);
-  expect(card.suggestedFilename()).toMatch(/^Furoclav_Raffle_Winner_Gift01_R\d+_landscape\.png$/);
+  expect(card.suggestedFilename()).toBe("Furoclav_Lucky_Winner_Gift_1_landscape.png");
   const cf = info.outputPath('card.png'); await card.saveAs(cf);
   const png = readFileSync(cf); expect(png.readUInt32BE(16)).toBe(1920); expect(png.readUInt32BE(20)).toBe(1080);
   const [rep] = await Promise.all([page.waitForEvent('download'), page.getByTestId('raffle-report').click()]);
-  expect(rep.suggestedFilename()).toBe('Furoclav_Grand_Raffle_Results_2026_REHEARSAL.xlsx');
+  expect(rep.suggestedFilename()).toBe("Furoclav_Raffle_Draw_Winners_2026_REHEARSAL.xlsx");
   const rf = info.outputPath('raffle.xlsx'); await rep.saveAs(rf);
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(rf);
-  expect(wb.worksheets.map((w) => w.name)).toEqual(['Winners', 'All Draw Attempts', 'Participants', 'Session & Audit']);
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['Winners', 'Eligible Participants', 'Gift Summary', 'Region-wise Winners', 'Designation-wise Winners', 'Gift Collection', 'Draw Audit Log']);
   expect(wb.getWorksheet('Winners').rowCount).toBe(4);
-  expect(wb.getWorksheet('All Draw Attempts').rowCount).toBe(5);
+  expect(wb.getWorksheet('Gift Summary').getRow(2).getCell(6).value).toBe(2);     // Gift No. 3 drawn twice (1 redraw)
   await pres.close();
 
   // gift coordinator marks collection but cannot draw
@@ -648,4 +648,97 @@ test('raffle permissions: viewer can open the presentation but not draw; anon ge
   }
   const d = await request.post(`${API}/rest/v1/rpc/raffle_create_session`, { headers: h, data: { p_name: 'x', p_total_gifts: 1, p_is_rehearsal: true, p_rules: null } });
   expect(d.status()).toBeGreaterThanOrEqual(400);
+});
+
+// ───────────────────────── Section 33 — the four Excel reports (exact filenames / sheets / headers) ─────────────────────────
+const R_TSHIRT = ['T-shirt Registration', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log'];
+const R_RAFFLE = ['Winners', 'Eligible Participants', 'Gift Summary', 'Region-wise Winners', 'Designation-wise Winners', 'Gift Collection', 'Draw Audit Log'];
+const R_MASTER = ['Employee Master', 'T-shirt Submissions', 'Pending T-shirt Submissions', 'T-shirt Size Summary', 'Region-wise T-shirt Summary', 'Employee Photo Status',
+  'Raffle Participants', 'Raffle Winners', 'Gift Collection', 'Campaign Summary', 'Audit Logs'];
+const FIVE = ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Size'];
+const WIN_HEAD = ['Gift No.', 'Gift Name', 'DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Photo Status', 'Draw Time', 'Winner Status', 'Collection Status'];
+const PHOTO_HEAD = ['DSM/PSO Code', 'Full Name', 'Designation', 'Region Name', 'Photo Status', 'Upload Date'];
+const head = (ws) => ws.getRow(1).values.slice(1);
+const saveDl = async (page, testId, info, name) => {
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId(testId).click()]);
+  const f = info.outputPath(name); await dl.saveAs(f);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  return { filename: dl.suggestedFilename(), wb, f };
+};
+
+test('Section 33 reports: exact filenames, sheet lists and primary columns (real production raffle on LOCAL stack)', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await login(page, OPERATOR);
+  await nav(page, 'Grand Raffle Draw');
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('session-name').fill('E2E Production Report Session');
+  await page.getByTestId('session-gifts').fill('3');
+  await page.getByTestId('create-session').click();
+  await expect(page.getByTestId('session-status')).toHaveText('draft');
+  const sid = page.url().split('/').pop();
+  expect(sql(`select is_rehearsal from raffle_sessions where id='${sid}'`)).toBe('f');
+  await page.getByTestId('tab-control').click();
+  await page.getByTestId('start-session').click();
+  await expect(page.getByTestId('session-status')).toHaveText('live');
+  for (const n of [3, 2, 1]) {
+    await page.getByTestId('draw-btn').click();
+    await expect(page.getByTestId('selected-winner')).toBeVisible();
+    await page.getByTestId('confirm-winner').click();
+    await expect(page.getByTestId('last-confirmed')).toBeVisible();
+  }
+  await page.getByTestId('complete-btn').click();
+  await expect(page.getByTestId('session-status')).toHaveText('completed');
+
+  await nav(page, 'Reports (Excel)');
+  await expect(page.getByTestId('report-session')).toBeVisible();
+  const t = await saveDl(page, 'report-tshirt', info, 'r01.xlsx');
+  const p = await saveDl(page, 'report-photo', info, 'r02.xlsx');
+  const r = await saveDl(page, 'report-raffle', info, 'r03.xlsx');
+  const m = await saveDl(page, 'report-master', info, 'r04.xlsx');
+  expect([t.filename, p.filename, r.filename, m.filename]).toEqual([
+    'Furoclav_Tshirt_Size_2026.xlsx', 'Furoclav_Employee_Photo_Status_2026.xlsx', 'Furoclav_Raffle_Draw_Winners_2026.xlsx', 'Furoclav_Celebration_2026_Master_Report.xlsx']);
+  expect(t.wb.worksheets.map((w) => w.name)).toEqual(R_TSHIRT);
+  expect(p.wb.worksheets.map((w) => w.name)).toEqual(['Photo Status']);
+  expect(r.wb.worksheets.map((w) => w.name)).toEqual(R_RAFFLE);
+  expect(m.wb.worksheets.map((w) => w.name)).toEqual(R_MASTER);
+
+  const prim = t.wb.getWorksheet('T-shirt Registration');
+  expect(head(prim)).toEqual(FIVE);
+  expect(prim.columnCount).toBe(5);
+  expect(prim.rowCount - 1).toBe(Number(sql('select count(*) from employees where is_active')));     // every employee
+  expect(head(p.wb.worksheets[0])).toEqual(PHOTO_HEAD);
+  expect(head(r.wb.getWorksheet('Winners'))).toEqual(WIN_HEAD);
+  expect(head(m.wb.getWorksheet('Employee Photo Status'))).toEqual(PHOTO_HEAD);
+  expect(head(m.wb.getWorksheet('Raffle Winners'))).toEqual(WIN_HEAD);
+  const rw = r.wb.getWorksheet('Winners');
+  expect(rw.rowCount - 1).toBe(3);                                                                   // one row per gift (3..1)
+  expect([rw.getCell('A2').value, rw.getCell('A4').value]).toEqual([3, 1]);
+  expect(rw.getCell('I2').value).toBe('Confirmed');
+  expect(rw.getCell('H2').value).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);                          // BST text timestamp
+  for (const wb of [t.wb, p.wb, r.wb, m.wb]) {
+    for (const ws of wb.worksheets) {
+      expect(ws.getRow(1).font.bold, ws.name).toBe(true);
+      expect(ws.getRow(1).getCell(1).fill.fgColor.argb, ws.name).toBe('FF007EA7');
+      expect(ws.views[0], ws.name).toMatchObject({ state: 'frozen', ySplit: 1 });
+    }
+  }
+  const allText = [t.wb, p.wb, r.wb, m.wb].flatMap((wb) => wb.worksheets.flatMap((ws) => { const a = []; ws.eachRow((row) => a.push(row.values.join('|'))); return a; })).join('\n');
+  expect(allText).not.toMatch(/consent|employee-photos\/|storage\/v1|token|password|https?:\/\//i);
+});
+
+test('Default gift names: new session is prefilled from the stored list (LOCAL stack)', async ({ page }) => {
+  await login(page, OPERATOR);
+  await nav(page, 'Grand Raffle Draw');
+  await expect(page.getByTestId('default-gift-1')).toHaveValue('Android mobile');
+  await expect(page.getByTestId('default-gift-15')).toHaveValue("Women's 3-piece");
+  await expect(page.getByTestId('default-gift-12')).toHaveValue('Shirt + Pant Pices');
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('session-name').fill('E2E Default Gifts');
+  await page.getByTestId('create-session').click();
+  await expect(page.getByTestId('session-status')).toHaveText('draft');
+  await page.getByTestId('tab-gifts').click();
+  await expect(page.getByTestId('gift-name-1')).toHaveValue('Android mobile');
+  await expect(page.getByTestId('gift-name-2')).toHaveValue('Wrist watch');
+  await expect(page.getByTestId('gift-name-7')).toHaveValue('Gold Nosepain');
+  await expect(page.getByTestId('gift-name-15')).toHaveValue("Women's 3-piece");
 });

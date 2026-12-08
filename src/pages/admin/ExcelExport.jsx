@@ -6,7 +6,7 @@ import { fetchMaster, fetchSizeHistory, logExport } from '../../services/adminSe
 import { exportProcurementWorkbook } from '../../services/excelService';
 import { formatBST } from '../../utils/time';
 
-const SHEETS = ['Complete Master (DSM/PSO Code, Full Name, Designation, Region Name, Size)', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log'];
+const SHEETS = ['T-shirt Registration (DSM/PSO Code, Full Name, Designation, Region Name, Size)', 'Submitted Employees', 'Pending Employees', 'Size Summary', 'Region-wise Summary', 'Designation-wise Summary', 'Submission Log'];
 
 export default function ExcelExport() {
   const [busy, setBusy] = useState(false);

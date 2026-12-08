@@ -1,3 +1,21 @@
+# Test Report — follow-up fixes, 8 December 2026 (nav labels, Section 33 reports, default gift names)
+
+## Local (synthetic data only)
+| Suite | Result |
+|---|---|
+| SQL / RLS / concurrency | **54 PASS** (includes a new default-gifts test: the stored list prefills new production and rehearsal sessions and can be edited) |
+| Full-stack e2e | **21/21 passed** (includes "Section 33 reports: exact filenames, sheet lists and primary columns" and "Default gift names: new session is prefilled") |
+| UI suite | **104/104 passed** |
+
+The four reports were downloaded from the local stack (Admin → Reports (Excel)) after a 3-gift production-type session was run on the local test database. They were then opened with openpyxl. All filenames, sheet lists and primary headers match Section 33. Every sheet has a sea-blue #007EA7 bold header, a frozen header row and auto-filters (the T-shirt report's Size Summary had its filter switched off; fixed). Codes are text, and timestamps are BST.
+
+Top menu: screenshots at 1024, 1280 and 1440 px (live-check/nav-local2-*.png). At 1280 and 1440 the labels are single-line; at 1024 the menu collapses to the mobile menu.
+
+## Production
+Migration `default_gifts` was applied and checked read-only. The 15 default gift names are stored exactly as given, and there are 0 raffle sessions. The employee checksum is unchanged (168 employees), and there are 0 submissions, 0 photos and no settings audit entry from the migration.
+
+---
+
 # Test Report — Upgrade of 8 December 2026 (photos, roles, Grand Raffle Draw)
 
 All times are BST (UTC+6).

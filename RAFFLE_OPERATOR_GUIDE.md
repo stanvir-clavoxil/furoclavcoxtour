@@ -38,3 +38,18 @@ If the projector loses its connection, it shows a red **Connection lost** banner
   * You can also download an all-winners poster, show the slideshow, print the winners list, and download **Raffle results (Excel)**.
 * **Gift Collection** (Gift Coordinator): mark each winner's gift as collected.
 * Nobody, not even a Super Admin, can delete a completed production session.
+
+## Default gift names
+Admin → **Grand Raffle Draw** shows **Default gift names for new sessions**. Every new production or rehearsal session starts with these names. Gift No. 1 is the Grand Prize. The list is stored in the database and can be edited by a Raffle Operator or Super Admin. Changing it does not change sessions that already exist; rename gifts for one session in its **Gifts** tab.
+
+| Gift | Name |
+|---|---|
+| 15, 14 | Women's 3-piece |
+| 13, 12 | Shirt + Pant Pices |
+| 11, 10, 9, 8 | Gift voucher |
+| 7, 6, 5 | Gold Nosepain |
+| 4, 3 | Suit Pieces |
+| 2 | Wrist watch |
+| 1 (Grand Prize) | Android mobile |
+
+On the presentation screen, Gift No. 1 shows **GRAND PRIZE** with **Android mobile** underneath.

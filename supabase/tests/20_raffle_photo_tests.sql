@@ -119,8 +119,8 @@ begin
 
   sid := public.raffle_create_session('Test Grand Raffle', 5, false, '{"regions":["RAFFLE TEST REGION"]}');
   assert (select count(*) from public.raffle_gifts where session_id = sid) = 5;
-  assert (select gift_name from public.raffle_gifts where session_id = sid and gift_number = 1) = 'Grand Prize';
-  assert (select gift_name from public.raffle_gifts where session_id = sid and gift_number = 4) = 'Gift No. 4';
+  assert (select gift_name from public.raffle_gifts where session_id = sid and gift_number = 1) = 'Android mobile';
+  assert (select gift_name from public.raffle_gifts where session_id = sid and gift_number = 4) = 'Suit Pieces';
   r := public.raffle_update_session(sid, '{"total_gifts":50}');
   r := public.raffle_set_ready(sid);
   assert r->>'status' = 'not_enough_participants', r::text;
@@ -269,3 +269,29 @@ set role authenticated;
 select public.t_as('55555555-5555-5555-5555-555555555555');
 select set_config('furo.race_session', public.raffle_create_session('Race', 3, true, null)::text, false);
 select public.raffle_start_session(current_setting('furo.race_session')::uuid);
+
+-- ---- default gift names (migration 0820) ----
+do $$
+declare sid uuid; sid2 uuid; names text;
+begin
+  perform public.t_as('55555555-5555-5555-5555-555555555555');   -- raffle_operator
+  assert (select jsonb_array_length(default_gifts) from public.campaign_settings) = 15;
+  sid := public.raffle_create_session('Defaults production', 15, false, null);
+  select string_agg(gift_number || '=' || gift_name, '|' order by gift_number desc) into names from public.raffle_gifts where session_id = sid;
+  assert names = '15=Women''s 3-piece|14=Women''s 3-piece|13=Shirt + Pant Pices|12=Shirt + Pant Pices|11=Gift voucher|10=Gift voucher|9=Gift voucher|8=Gift voucher|7=Gold Nosepain|6=Gold Nosepain|5=Gold Nosepain|4=Suit Pieces|3=Suit Pieces|2=Wrist watch|1=Android mobile', names;
+  sid2 := public.raffle_create_session('Defaults rehearsal', 15, true, null);
+  assert (select gift_name from public.raffle_gifts where session_id = sid2 and gift_number = 1) = 'Android mobile';
+  -- changing the gift count re-applies defaults
+  perform public.raffle_update_session(sid, '{"total_gifts": 10}');
+  assert (select count(*) from public.raffle_gifts where session_id = sid) = 10
+     and (select gift_name from public.raffle_gifts where session_id = sid and gift_number = 10) = 'Gift voucher';
+  -- admin edits defaults
+  perform public.raffle_set_default_gifts('[{"gift_number":1,"gift_name":"Android mobile"},{"gift_number":2,"gift_name":"Test"}]');
+  assert (select jsonb_array_length(default_gifts) from public.campaign_settings) = 2;
+  -- restore
+  update public.campaign_settings set default_gifts = (select jsonb_agg(jsonb_build_object('gift_number', g, 'gift_name',
+     case when g = 1 then 'Android mobile' when g = 2 then 'Wrist watch' when g in (3,4) then 'Suit Pieces' when g between 5 and 7 then 'Gold Nosepain'
+          when g between 8 and 11 then 'Gift voucher' when g in (12,13) then 'Shirt + Pant Pices' else 'Women''s 3-piece' end)) from generate_series(1,15) g);
+  perform public.t_ok('default gifts: stored list prefills new production + rehearsal sessions; editable by operator');
+end $$;
+reset role;

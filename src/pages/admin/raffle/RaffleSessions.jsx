@@ -7,6 +7,7 @@ import { Alert, Modal, Spinner, StatusAlert } from '../../../components/Ui';
 import { createSession, listSessions, resetRehearsal } from '../../../services/raffleService';
 import { formatBST } from '../../../utils/time';
 import { useAdminData } from '../useAdminData';
+import DefaultGifts from './DefaultGifts';
 
 export const STATUS_CHIP = {
   draft: 'bg-sky text-ocean', ready: 'bg-gold text-navy', live: 'bg-red-600 text-white', paused: 'bg-amber-100 text-amber-900',
@@ -61,6 +62,7 @@ export default function RaffleSessions() {
           </tbody>
         </table></div>
       )}
+      <DefaultGifts canOperate={canOperate} />
       {canOperate && (
         <div className="card mt-6 p-5 max-w-2xl">
           <h2 className="font-display font-semibold">Reset Rehearsal</h2>
@@ -75,7 +77,7 @@ export default function RaffleSessions() {
             <label className="block"><span className="label">Session name</span><input className="input" required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="session-name" /></label>
             <label className="block"><span className="label">Number of gifts</span><input type="number" min={1} max={50} className="input" value={form.gifts} onChange={(e) => setForm({ ...form, gifts: e.target.value })} data-testid="session-gifts" /></label>
             {form.rehearsal && <label className="block"><span className="label">Fictional participants</span><input type="number" min={form.gifts} max={500} className="input" value={form.fictional} onChange={(e) => setForm({ ...form, fictional: e.target.value })} /></label>}
-            <p className="text-xs text-ink/60">Gifts are created as “Gift No. N” with Gift No. 1 named “Grand Prize”. Rename them in the Gifts tab — no gift names or values are invented.</p>
+            <p className="text-xs text-ink/60">Gifts are prefilled from the default gift list below (Gift No. 1 = Grand Prize). You can rename them for this session in the Gifts tab.</p>
           </form>
         )}
       </Modal>
