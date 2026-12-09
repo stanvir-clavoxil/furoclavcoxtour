@@ -74,6 +74,24 @@ test('keyboard: skip link and focusable controls', async ({ page }, info) => {
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
 });
 
+test('hotel room booking card: exact texts, Upload My NID opens the NID page (no NID data without verification)', async ({ page }, info) => {
+  await page.goto('#/');
+  const card = page.getByTestId('card-hotel');
+  await expect(card.getByRole('heading', { name: 'Hotel Room Booking' })).toBeVisible();
+  await expect(card.getByText('Mandatory NID Submission')).toBeVisible();
+  await expect(card.getByText("Upload both sides of your NID card for hotel room booking at Cox's Bazar.")).toBeVisible();
+  const box = await card.boundingBox();
+  const four = await page.getByTestId('card-timeline').boundingBox();
+  expect(box.y).toBeGreaterThan(four.y);                                   // 5th card comes after the four existing ones
+  await card.getByRole('link', { name: 'Upload My NID' }).click();
+  await expect(page).toHaveURL(/#\/hotel-nid$/);
+  await expect(page.getByRole('heading', { name: 'Upload Your NID Card' })).toBeVisible();
+  await expect(page.getByTestId('nid-instructions')).toHaveText("Please upload clear and readable copies of both sides of your National Identity Card (NID). NID submission is mandatory for hotel room booking during the Furoclav Race to Excel Campaign Celebration at Cox's Bazar.");
+  await expect(page.getByTestId('nid-privacy')).toContainText('Your NID documents will be used only for hotel room booking and will be accessible to authorized personnel.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.screenshot({ path: path.join(SHOTS, `${info.project.name}-hotel-nid.png`), fullPage: true, animations: 'disabled' });
+});
+
 test('approved frames shown on homepage cards when present (synthetic test frames)', async ({ page }) => {
   await useTestFrames(page);
   await page.goto('#/');
@@ -84,9 +102,9 @@ test('approved frames shown on homepage cards when present (synthetic test frame
 test('module order: T-shirt Size, Grand Raffle Draw, Profile Picture, Timeline Photo (cards and header nav)', async ({ page }, info) => {
   await page.goto('#/');
   const cards = page.locator('[data-testid^="card-"]');
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   const labels = await cards.evaluateAll((els) => els.map((e) => `${e.innerText.match(/\b0\d\b/)?.[0] || ''} ${e.querySelector('h3')?.innerText.trim() || ''}`));
-  expect(labels).toEqual(['01 T-shirt Size & Photo', '02 Grand Raffle Draw', '03 Create Profile Picture', '04 Create Timeline Photo']);
+  expect(labels).toEqual(['01 T-shirt Size & Photo', '02 Grand Raffle Draw', '03 Create Profile Picture', '04 Create Timeline Photo', '05 Hotel Room Booking']);
   const order = ['Home', 'T-shirt & Photo', 'Grand Raffle Draw', 'Profile Picture', 'Timeline Photo', 'Admin Login'];
   if (info.project.name === 'desktop') {
     expect(await page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts()).toEqual(order);

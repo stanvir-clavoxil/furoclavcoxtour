@@ -14,6 +14,7 @@ const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 const AdminResetPassword = lazy(() => import('./pages/AdminResetPassword'));
 const AdminArea = lazy(() => import('./pages/admin/AdminArea'));
 const RafflePublic = lazy(() => import('./pages/RafflePublic'));
+const HotelNid = lazy(() => import('./pages/HotelNid'));
 const RafflePresentation = lazy(() => import('./pages/raffle/RafflePresentation'));
 const RaffleLiveRedirect = lazy(() => import('./pages/raffle/RaffleShortcuts').then((m) => ({ default: m.RaffleLiveRedirect })));
 const RaffleWinnersGallery = lazy(() => import('./pages/raffle/RaffleShortcuts').then((m) => ({ default: m.RaffleWinnersGallery })));
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="timeline-photo" element={<TimelineGenerator />} />
         <Route path="tshirt-registration" element={<TshirtRegistration />} />
         <Route path="raffle" element={<RafflePublic />} />
+        <Route path="hotel-nid" element={<HotelNid />} />
         <Route path="privacy" element={<PrivacyPolicy />} />
         <Route path="admin/login" element={<AdminLogin />} />
         <Route path="admin/reset-password" element={<AdminResetPassword />} />

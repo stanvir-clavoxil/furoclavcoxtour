@@ -1,7 +1,9 @@
-import { CalendarDays, Gift, Image as ImageIcon, MapPin, PanelsTopLeft, Shirt, Megaphone } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, BedDouble, CalendarDays, Gift, IdCard, Image as ImageIcon, MapPin, PanelsTopLeft, Shirt, Megaphone } from 'lucide-react';
 import CampaignCard from '../components/CampaignCard';
 import Countdown from '../components/Countdown';
 import Logo from '../components/Logo';
+import HotelArt from '../components/HotelArt';
 import RaffleArt from '../components/RaffleArt';
 import { raffleStatusInfo } from '../utils/raffleStatus';
 import { useSettings } from '../utils/useSettings';
@@ -55,7 +57,7 @@ export default function Home() {
         <div className="max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sea">Get ready</p>
           <h2 id="modules-title" className="section-title mt-1">Your celebration toolkit</h2>
-          <p className="mt-2 text-ink/70">Create your Facebook images in seconds — your photo never leaves your phone — register your T-shirt size and photo, and follow the Grand Raffle Draw.</p>
+          <p className="mt-2 text-ink/70">Create your Facebook images in seconds — your photo never leaves your phone — register your T-shirt size and photo, follow the Grand Raffle Draw, and submit your NID for hotel room booking.</p>
         </div>
         <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
           <CampaignCard number="01" testId="card-tshirt" Icon={Shirt} title="T-shirt Size & Photo"
@@ -75,6 +77,24 @@ export default function Home() {
             description="Personalize your Facebook cover photo and celebrate with Team Furoclav."
             to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-[3/1]"
             image={s.assets.timelineFrame} imageAlt="Approved Furoclav timeline photo frame" placeholder="Timeline frame coming soon" />
+          {/* 05 — Hotel Room Booking: full-width so the four existing cards keep their layout */}
+          <article data-testid="card-hotel" className="card group flex flex-col overflow-hidden transition hover:-translate-y-1 hover:shadow-xl focus-within:ring-2 focus-within:ring-turq/50 md:col-span-2 xl:col-span-4 md:flex-row">
+            <div className="relative bg-sky/60 p-4 md:w-2/5 xl:w-1/3">
+              <span className="absolute left-4 top-4 z-10 chip bg-ocean text-white">05</span>
+              <span className="absolute right-4 top-4 z-10 chip bg-red-600 text-white">Mandatory</span>
+              <HotelArt className="aspect-[3/2] w-full rounded-xl" />
+            </div>
+            <div className="flex flex-1 flex-col justify-center p-5 sm:p-6">
+              <h3 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+                <BedDouble className="h-5 w-5 text-sea" aria-hidden="true" /> Hotel Room Booking
+              </h3>
+              <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-sea"><IdCard className="h-4 w-4" aria-hidden="true" /> Mandatory NID Submission</p>
+              <p className="mt-2 text-ink/75 leading-relaxed">Upload both sides of your NID card for hotel room booking at Cox&apos;s Bazar.</p>
+              <Link to="/hotel-nid" className="btn btn-primary mt-5 w-full md:w-auto md:self-start">
+                Upload My NID <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </article>
         </div>
       </section>
     </>

@@ -5,6 +5,7 @@ import BackendNotice from './BackendNotice';
 import { Spinner } from './Ui';
 import { isBackendConfigured } from '../config';
 import { getMyAdminProfile, signOut } from '../services/adminService';
+import { hotelMyAccess } from '../services/hotelNidService';
 import { supabase } from '../services/supabase';
 
 const AdminCtx = createContext(null);
@@ -20,7 +21,10 @@ export default function ProtectedRoute({ children }) {
     if (!isBackendConfigured) return undefined;
     let alive = true;
     const check = () => getMyAdminProfile()
-      .then((p) => alive && setState(p ? { status: 'ok', profile: p } : { status: 'denied' }))
+      .then(async (p) => {
+        const hotel = p ? await hotelMyAccess() : null;
+        if (alive) setState(p ? { status: 'ok', profile: p, hotel } : { status: 'denied' });
+      })
       .catch((e) => alive && setState({ status: e.code === 'network' ? 'network' : 'denied' }));
     check();
     const { data: sub } = supabase.auth.onAuthStateChange((evt) => {
@@ -46,16 +50,18 @@ export default function ProtectedRoute({ children }) {
   }
   const profile = state.profile;
   return (
-    <AdminCtx.Provider value={adminFlags(profile)}>
+    <AdminCtx.Provider value={adminFlags(profile, state.hotel)}>
       {children}
     </AdminCtx.Provider>
   );
 }
 
 // UI-only flags (the database enforces the same rules in RLS / RPCs)
-export function adminFlags(profile) {
+export function adminFlags(profile, hotel = null) {
   const r = profile.role;
+  const h = hotel || { view: false, manage: false, export: false, super: false };
   return {
+    hotel: h,                                                          // Hotel Room Booking (NID): super admin or explicit grant
     profile,
     role: r,
     isSuper: r === 'super_admin',

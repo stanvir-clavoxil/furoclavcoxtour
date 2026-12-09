@@ -45,3 +45,7 @@ cat /tmp/furo_draw_idem.txt
 if [ "$W" = "1" ] && grep -qE '^ +1 ok$' /tmp/furo_draw_idem.txt && grep -qE '^ +11 true$' /tmp/furo_draw_idem.txt; then
   echo "PASS: 12 simultaneous retries with the same idempotency key → 1 winner, 11 replays"
 else echo "FAIL: idempotency race winners=$W"; exit 1; fi
+
+# ---- hotel room booking – NID module ----
+$P -d $DB -c "truncate public.rate_limits" >/dev/null
+$P -d $DB -f tests/30_hotel_nid_tests.sql 2>&1 | grep -E "PASS|ERROR|FAIL|assert" | sed 's/^psql:[^ ]* //'

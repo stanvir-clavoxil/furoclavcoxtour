@@ -9,3 +9,6 @@ verify_jwt = true
 
 [functions.employee-photo]
 verify_jwt = false   # public endpoint; re-verifies role + code + PIN on every call
+
+[functions.hotel-nid]
+verify_jwt = false   # public endpoint; employee calls re-verify code + PIN session token, admin calls check the JWT + NID permission
