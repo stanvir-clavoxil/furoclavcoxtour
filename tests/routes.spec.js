@@ -82,7 +82,7 @@ test('hotel room booking card: exact texts, Upload My NID opens the NID page (no
   await expect(card.getByText("Upload both sides of your NID card for hotel room booking at Cox's Bazar.")).toBeVisible();
   const box = await card.boundingBox();
   const four = await page.getByTestId('card-timeline').boundingBox();
-  expect(box.y).toBeGreaterThan(four.y);                                   // 5th card comes after the four existing ones
+  expect(box.y + box.height).toBeLessThanOrEqual(four.y + 1);              // 1st card comes before the other four
   await card.getByRole('link', { name: 'Upload My NID' }).click();
   await expect(page).toHaveURL(/#\/hotel-nid$/);
   await expect(page.getByRole('heading', { name: 'Upload Your NID Card' })).toBeVisible();
@@ -99,12 +99,12 @@ test('approved frames shown on homepage cards when present (synthetic test frame
   await expect(page.getByTestId('card-timeline').locator('img')).toBeVisible();
 });
 
-test('module order: T-shirt Size, Grand Raffle Draw, Profile Picture, Timeline Photo (cards and header nav)', async ({ page }, info) => {
+test('module order: Hotel Room Booking, T-shirt Size, Grand Raffle Draw, Profile Picture, Timeline Photo (cards and header nav)', async ({ page }, info) => {
   await page.goto('#/');
   const cards = page.locator('[data-testid^="card-"]');
   await expect(cards).toHaveCount(5);
   const labels = await cards.evaluateAll((els) => els.map((e) => `${e.innerText.match(/\b0\d\b/)?.[0] || ''} ${e.querySelector('h3')?.innerText.trim() || ''}`));
-  expect(labels).toEqual(['01 T-shirt Size & Photo', '02 Grand Raffle Draw', '03 Create Profile Picture', '04 Create Timeline Photo', '05 Hotel Room Booking']);
+  expect(labels).toEqual(['01 Hotel Room Booking', '02 T-shirt Size & Photo', '03 Grand Raffle Draw', '04 Create Profile Picture', '05 Create Timeline Photo']);
   const order = ['Home', 'T-shirt & Photo', 'Grand Raffle Draw', 'Profile Picture', 'Timeline Photo', 'Admin Login'];
   if (info.project.name === 'desktop') {
     expect(await page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts()).toEqual(order);

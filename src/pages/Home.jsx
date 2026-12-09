@@ -60,27 +60,10 @@ export default function Home() {
           <p className="mt-2 text-ink/70">Create your Facebook images in seconds — your photo never leaves your phone — register your T-shirt size and photo, follow the Grand Raffle Draw, and submit your NID for hotel room booking.</p>
         </div>
         <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          <CampaignCard number="01" testId="card-tshirt" Icon={Shirt} title="T-shirt Size & Photo"
-            description="Confirm your T-shirt size and, if you like, add your photograph for the celebration."
-            to="/tshirt-registration" button="Submit My T-shirt Size" aspect="aspect-[3/2]"
-            image={s.assets.tshirt} imageAlt="Approved Furoclav Beach Wave Polo mockup" placeholder="Design image coming soon" />
-          <CampaignCard number="02" testId="card-raffle" Icon={Gift} title="Grand Raffle Draw"
-            description="15 gifts. 15 lucky stars. Follow the live status of the Grand Raffle Draw at the event."
-            to="/raffle" button="View Raffle Status"
-            media={<RaffleArt className="aspect-[3/2] w-full rounded-xl" />}
-            badge={<span className={`chip ${raffle.cls}`} data-testid="raffle-badge">{raffle.label}</span>} />
-          <CampaignCard number="03" testId="card-profile" Icon={ImageIcon} title="Create Profile Picture"
-            description="Celebrate your achievement with a personalized Facebook profile picture."
-            to="/profile-picture" button="Create My Profile Picture"
-            image={s.assets.profileFrame} imageAlt="Approved Furoclav circular profile frame" placeholder="Profile frame coming soon" />
-          <CampaignCard number="04" testId="card-timeline" Icon={PanelsTopLeft} title="Create Timeline Photo"
-            description="Personalize your Facebook cover photo and celebrate with Team Furoclav."
-            to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-[3/1]"
-            image={s.assets.timelineFrame} imageAlt="Approved Furoclav timeline photo frame" placeholder="Timeline frame coming soon" />
-          {/* 05 — Hotel Room Booking: full-width so the four existing cards keep their layout */}
+          {/* 01 — Hotel Room Booking: full-width so the four existing cards keep their layout */}
           <article data-testid="card-hotel" className="card group flex flex-col overflow-hidden transition hover:-translate-y-1 hover:shadow-xl focus-within:ring-2 focus-within:ring-turq/50 md:col-span-2 xl:col-span-4 md:flex-row">
             <div className="relative bg-sky/60 p-4 md:w-2/5 xl:w-1/3">
-              <span className="absolute left-4 top-4 z-10 chip bg-ocean text-white">05</span>
+              <span className="absolute left-4 top-4 z-10 chip bg-ocean text-white">01</span>
               <span className="absolute right-4 top-4 z-10 chip bg-red-600 text-white">Mandatory</span>
               <HotelArt className="aspect-[3/2] w-full rounded-xl" />
             </div>
@@ -95,6 +78,23 @@ export default function Home() {
               </Link>
             </div>
           </article>
+          <CampaignCard number="02" testId="card-tshirt" Icon={Shirt} title="T-shirt Size & Photo"
+            description="Confirm your T-shirt size and, if you like, add your photograph for the celebration."
+            to="/tshirt-registration" button="Submit My T-shirt Size" aspect="aspect-[3/2]"
+            image={s.assets.tshirt} imageAlt="Approved Furoclav Beach Wave Polo mockup" placeholder="Design image coming soon" />
+          <CampaignCard number="03" testId="card-raffle" Icon={Gift} title="Grand Raffle Draw"
+            description="15 gifts. 15 lucky stars. Follow the live status of the Grand Raffle Draw at the event."
+            to="/raffle" button="View Raffle Status"
+            media={<RaffleArt className="aspect-[3/2] w-full rounded-xl" />}
+            badge={<span className={`chip ${raffle.cls}`} data-testid="raffle-badge">{raffle.label}</span>} />
+          <CampaignCard number="04" testId="card-profile" Icon={ImageIcon} title="Create Profile Picture"
+            description="Celebrate your achievement with a personalized Facebook profile picture."
+            to="/profile-picture" button="Create My Profile Picture"
+            image={s.assets.profileFrame} imageAlt="Approved Furoclav circular profile frame" placeholder="Profile frame coming soon" />
+          <CampaignCard number="05" testId="card-timeline" Icon={PanelsTopLeft} title="Create Timeline Photo"
+            description="Personalize your Facebook cover photo and celebrate with Team Furoclav."
+            to="/timeline-photo" button="Create My Timeline Photo" aspect="aspect-[3/1]"
+            image={s.assets.timelineFrame} imageAlt="Approved Furoclav timeline photo frame" placeholder="Timeline frame coming soon" />
         </div>
       </section>
     </>
