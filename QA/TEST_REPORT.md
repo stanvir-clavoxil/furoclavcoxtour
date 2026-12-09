@@ -1,3 +1,41 @@
+# Test Report — Hotel Room Booking NID module, 9 December 2026
+
+All times are BST (UTC+6).
+
+## Local (synthetic data and clearly fake NID images only)
+| Suite | Result |
+|---|---|
+| SQL / RLS (`supabase/tests/run_local_tests.sh`) | **62 PASS**, including 9 new NID tests: access matrix, deny-by-default for non-super roles, employee flow, combined PDF, verification and permissions, replacement lock, deadline, admin replace, export jobs, and purge touching NID tables only |
+| Full-stack e2e (`tests/local-backend/run-e2e.sh`) | **30/30 passed**, including 9 new `hotel-nid.backend.spec.js` tests (below) |
+| UI suite (`npx playwright test`; mobile, tablet, desktop) | **110/110 passed** (home now has 5 cards; new hotel card test) |
+
+New e2e tests:
+1. Employee: front JPG + back PNG; invalid files rejected (tiny, corrupted, fake PDF, PDF with JavaScript); Submit disabled until both sides are saved; exact success text.
+2. One combined PDF (both sides on one page) and a front-only draft.
+3. Mobile layout: no horizontal scroll.
+4. Security: other roles and anonymous users cannot sign NID files or call admin RPCs.
+5. Super admin: KPIs, table, viewer, generated PDF preview, individual PDF/JPG (1 page A4 landscape; 3508×2480), verify, resubmission, upload on behalf, replace.
+6. Bulk downloads: all 4 formats with the exact file names and folder structure, index page, sort order, the Excel report and the pending list.
+7. Cancel and error report: missing documents are listed.
+8. Settings: verification ON → Under Review, verified-only default, a view-only grant to a viewer.
+9. Retention: deletes one employee's NID data only. In tests 8 and 9 the checksum of all non-NID tables is unchanged.
+
+Bugs fixed during testing:
+- pdf.js v6 has no `PDFDocumentProxy.destroy` (the combined-PDF save failed).
+- The viewer crashed while closing.
+- The replace dialog's status did not update after saving.
+- Permission checkboxes now update immediately.
+
+## Production
+- Migration `hotel_nid` (additive) was applied, and Edge Function `hotel-nid` was deployed (verify_jwt false; it does its own token/JWT checks).
+- Buckets `hotel-nid-documents` and `hotel-nid-exports` are private. anon and authenticated have no table privileges on NID tables. A rolled-back probe as the super admin returned 170 rows with full access.
+- No production NID submissions were created.
+- Preservation: compared with the backup taken at 12:17 BST, these are byte-identical: employees (170), tshirt_submissions (164), employee_photos (178), employee-photos storage objects (158), employee_verification (170), audit_logs (624), admin_profiles, campaign_settings, and the 3 original buckets. campaign_analytics counters and rate_limits (+3 rows from live employee activity) changed as normal traffic.
+- Raffle tables (rehearsal-only data at the time of the backup) were found empty at 12:53 BST. That is before the migration ran (13:00 BST), and matches the admin "Reset rehearsal" action. The rows are in the private backup if needed.
+- Live site checked at 1440 px and 390 px: 5 cards, "05 Hotel Room Booking", and Upload My NID opens the verification page with no page errors.
+
+---
+
 # Test Report — follow-up fixes, 8 December 2026 (nav labels, Section 33 reports, default gift names)
 
 ## Local (synthetic data only)

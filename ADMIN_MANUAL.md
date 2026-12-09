@@ -57,3 +57,35 @@ All figures are live database counts, with no sample data. It shows:
 
 ## Raffle
 See **RAFFLE_OPERATOR_GUIDE.md**.
+
+## Hotel Room Booking — Mandatory NID Submission (module 05)
+
+**Employees** open the home page, then card **05 Hotel Room Booking → Upload My NID** (`#/hotel-nid`). They verify with the same role, code and PIN used for the T-shirt registration. Then they either upload **Section A: NID – Front Side** and **Section B: NID – Back Side** (JPG/PNG/PDF, max 10 MB each), or upload one PDF containing both sides and pick the page or part of the page for each side (rotate, crop and zoom are available). Each file is validated on the device and again on the server: type, size, readability, minimum resolution, PDF without scripts or encryption, and a check that it is not corrupted. **Submit NID** stays disabled until both sides are saved. The success message appears only after the server confirms. After the session ends, employees cannot view or download their NID again. They can only see the status and, if allowed by the settings and before the deadline, replace a side.
+
+**Who can see NID documents**
+| Role | Default access |
+|---|---|
+| Super Admin | Everything: view, manage (verify, request resubmission, upload or replace on behalf), bulk export, settings, permissions, deletion |
+| Campaign admin, raffle operator, gift coordinator, viewer | **None**, until a Super Admin grants it in *Hotel NID Settings → Permissions* (View / Manage / Bulk Export, per user) |
+| Employees | Only their own upload during their verified session; no viewing afterwards |
+| Public / employee code alone | Nothing. Files are in a private bucket that only the server can read. Admins get 2-minute view links (5-minute links for exports), and every view or download is logged |
+
+**Admin menu** (visible only with NID access):
+- **Hotel Booking (NID):** 12 KPIs, charts by region and designation, the Excel report *Furoclav_Hotel_Booking_NID_Report_2026.xlsx* and the pending list.
+- **NID Submissions:** search and filters, plus a per-employee *Actions* menu: view front, back or both; preview or download the generated PDF; download the combined JPG; mark as verified; request resubmission (reason required); upload or replace on behalf; remarks.
+- **NID Bulk Download:** Download Centre.
+- **Hotel NID Settings:** module on/off, open and deadline times, file size limit, replacement allowed, admin verification (default OFF, so a complete submission counts as ready), JPG quality, export link expiry, retention days, permissions, and the access log.
+
+**Bulk Download Centre.** Choose the format:
+- **Combined PDF:** *Furoclav_Hotel_Booking_All_NID_2026.pdf*, A4 landscape, one employee per page, with an index page.
+- **Individual PDF ZIP:** *Furoclav_All_Employee_NID_PDF_2026.zip*
+- **JPG ZIP:** *Furoclav_All_Employee_NID_JPG_2026.zip*, with folders `Furoclav_All_NID_JPG/<Region>/<Code_Name>/`
+- **Combined JPG ZIP:** *Furoclav_All_Employee_Combined_NID_2026.zip*, 3508×2480 images
+
+Then pick the scope (complete, verified or all), filters, sort order and index page, and confirm. Files are generated **in your browser**, 10 employees per batch, with 3 automatic retries. You can cancel at any time. Missing or unreadable documents are never skipped silently: the page or file is marked "Not submitted" and listed in the downloadable error report (CSV). Each export is recorded in the history. A temporary server copy (≤45 MB, private, expires after the set hours) is optional. For very large exports, choose "Save directly to a file" (Chrome or Edge) to keep memory low.
+
+**Why exports run in the browser:** Supabase Edge Functions have tight memory and CPU-time limits. Building a 170-page PDF or ZIP of images on the server would time out or run out of memory. The browser streams each batch straight into the file instead. NID images are fetched over short-lived signed links and never go to any third-party service.
+
+**Retention.** After the event, a Super Admin deletes NID data in *Hotel NID Settings → Retention*: either one employee or all, after typing `DELETE NID DATA`. This removes only NID files and NID rows. Employees, T-shirt sizes, photos and raffle data are never touched. The dashboard shows a reminder when the retention period has passed. Deletion is **manual**, not automatic.
+
+**Limitation:** PDF orientation is fixed to landscape (the setting is shown read-only).
