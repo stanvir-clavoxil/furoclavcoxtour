@@ -29,6 +29,7 @@ These work as before: **Employee Master** (Excel import with preview), **T-shirt
     * If both a PSO and a DSM have the code, the file is flagged **ambiguous** and skipped; rename it with the `PSO_` or `DSM_` prefix.
     * The preview lists matched, ambiguous, unmatched, duplicate and invalid files. Nothing is uploaded until you confirm.
   * **Photo status report.** Downloads the photo status as Excel.
+  * **Download All Photos (ZIP).** Downloads every active employee's photo as **Furoclav_Employee_Photos_2026.zip**, sorted into region folders: `Furoclav_Employee_Photos_2026/<Region>/<Designation>_<EmployeeCode>_<FullName>.jpg`. Progress is shown ("Preparing ZIP 40/158…") and you can cancel. If any photo cannot be downloaded, a warning lists those employees and a `missing_or_failed.txt` file is added to the ZIP.
 * **Settings:** **Campaign Settings** has two switches: *photo upload enabled* and *allow employees to replace their photo*.
 * **Privacy:** photos are private and are shown through links that expire after a few minutes. Reports never contain photo links.
 

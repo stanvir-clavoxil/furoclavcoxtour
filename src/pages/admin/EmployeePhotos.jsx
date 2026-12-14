@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Camera, FileArchive, FileSpreadsheet, Search, Trash2, Upload } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Camera, Download, FileArchive, FileSpreadsheet, Search, Trash2, Upload } from 'lucide-react';
 import { AdminTitle } from '../../components/AdminLayout';
 import DefaultAvatar from '../../components/DefaultAvatar';
 import { useAdmin } from '../../components/ProtectedRoute';
@@ -7,6 +7,7 @@ import { Alert, Modal, Spinner, StatusAlert } from '../../components/Ui';
 import { fetchMaster } from '../../services/adminService';
 import { buildPhotoReport, REPORT_FILES, saveReport } from '../../services/excelService';
 import { adminRemovePhoto, adminUploadPhoto, fetchActivePhotos, fileToSquareJpeg } from '../../services/photoService';
+import { buildPhotosZip, downloadPhotosZip, photoLabel } from '../../services/photoZipService';
 import { formatBST } from '../../utils/time';
 import { usePhotoUrls } from '../raffle/presentationParts';
 import { useAdminData } from './useAdminData';
@@ -51,6 +52,9 @@ export default function EmployeePhotos() {
   const [bulk, setBulk] = useState(null);         // { items: [{name, status, employee, file}] }
   const [progress, setProgress] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
+  const [zipState, setZipState] = useState(null);   // { done, total, phase }
+  const [zipResult, setZipResult] = useState(null); // { total, ok, failed }
+  const zipAbort = useRef(null);
 
   const rows = useMemo(() => (data || []).filter((e) => (filter === 'all' || (filter === 'missing' ? !e.photo : !!e.photo))
     && (!q || `${e.employee_code} ${e.full_name} ${e.region_name} ${e.designation}`.toLowerCase().includes(q.toLowerCase()))), [data, q, filter]);
@@ -103,6 +107,21 @@ export default function EmployeePhotos() {
     setMsg({ tone: fail ? 'warning' : 'success', title: `Bulk upload finished: ${ok} uploaded${fail ? `, ${fail} failed` : ''}` });
     reload();
   };
+  const downloadAllPhotos = async () => {
+    const list = (data || []).filter((e) => e.photo);
+    if (!list.length) return;
+    const ctrl = new AbortController();
+    zipAbort.current = ctrl;
+    setZipResult(null); setMsg(null);
+    setZipState({ done: 0, total: list.length, phase: 'preparing' });
+    try {
+      const r = await buildPhotosZip(list, { signal: ctrl.signal, onProgress: (p) => { if (!ctrl.signal.aborted) setZipState(p); } });
+      if (r.cancelled || ctrl.signal.aborted) { setMsg({ tone: 'info', title: 'Photo ZIP download cancelled. Nothing was downloaded.' }); return; }
+      downloadPhotosZip(r);
+      setZipResult(r);
+    } catch { setMsg({ code: 'export_failed' }); } finally { setZipState(null); zipAbort.current = null; }
+  };
+
   const exportReport = async () => {
     setBusy(true);
     try { const master = await fetchMaster(); await saveReport(await buildPhotoReport({ master }), REPORT_FILES.photo); }
@@ -117,12 +136,30 @@ export default function EmployeePhotos() {
     <div>
       <AdminTitle title="Employee Photos" Icon={Camera} actions={<>
         <button type="button" className="btn btn-secondary" onClick={exportReport} disabled={busy} data-testid="photo-report"><FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Photo status report</button>
+        <button type="button" className="btn btn-secondary" onClick={downloadAllPhotos} disabled={busy || !!zipState || !withPhoto} data-testid="photos-zip"><Download className="h-4 w-4" aria-hidden="true" /> Download All Photos (ZIP)</button>
         {canWrite && <label className="btn btn-primary cursor-pointer"><FileArchive className="h-4 w-4" aria-hidden="true" /> Bulk upload (ZIP / images)
           <input type="file" multiple accept=".zip,image/jpeg,image/png,image/webp" className="sr-only" data-testid="bulk-input" onChange={(e) => { onBulkFiles([...e.target.files]); e.target.value = ''; }} /></label>}
       </>}>
         Photos are optional and stored privately (signed links expire after a few minutes). {withPhoto} of {total} active employees have a photo ({total ? Math.round((100 * withPhoto) / total) : 0}%).
       </AdminTitle>
       {msg && (msg.code ? <StatusAlert code={msg.code} className="mb-4" /> : <Alert tone={msg.tone} title={msg.title} className="mb-4" testId="photos-msg" />)}
+      {zipState && (
+        <div className="card mb-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center" role="status" aria-live="polite" data-testid="photos-zip-progress">
+          <div className="flex-1">
+            <p className="font-semibold text-ocean">{zipState.phase === 'packing' ? `Creating ZIP file${zipState.percent != null ? ` ${zipState.percent}%` : '…'}` : `Preparing ZIP ${zipState.done}/${zipState.total}…`}</p>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-sky"><div className="h-full rounded-full bg-sea transition-all" style={{ width: `${zipState.total ? Math.round((100 * zipState.done) / zipState.total) : 0}%` }} /></div>
+          </div>
+          <button type="button" className="btn btn-secondary" onClick={() => zipAbort.current?.abort()} data-testid="photos-zip-cancel">Cancel</button>
+        </div>
+      )}
+      {zipResult && !zipState && (zipResult.failed.length ? (
+        <Alert tone="warning" title={`ZIP downloaded with ${zipResult.failed.length} photo(s) missing`} className="mb-4" testId="photos-zip-result">
+          <p>{zipResult.ok} of {zipResult.total} photos were added. These photos could not be downloaded (they are also listed in missing_or_failed.txt inside the ZIP):</p>
+          <ul className="mt-1 list-disc pl-5" data-testid="photos-zip-failed">{zipResult.failed.map((f) => <li key={f.employee.id}>{photoLabel(f.employee)}</li>)}</ul>
+        </Alert>
+      ) : (
+        <Alert tone="success" title={`Downloaded ${zipResult.ok} photo(s) in Furoclav_Employee_Photos_2026.zip`} className="mb-4" testId="photos-zip-result" />
+      ))}
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <label className="relative flex-1"><Search className="absolute left-3 top-3.5 h-5 w-5 text-ink/40" aria-hidden="true" /><input className="input pl-10" placeholder="Search code, name, region" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search" /></label>
         <select className="input sm:w-56" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(0); }} aria-label="Filter" data-testid="photo-filter">
