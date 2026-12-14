@@ -4,7 +4,7 @@ import { Alert, Spinner, StatusAlert } from '../../../components/Ui';
 import { fetchSettings } from '../../../services/adminService';
 import { supabase } from '../../../services/supabase';
 
-// Default gift names for NEW raffle sessions (stored in campaign_settings.default_gifts).
+// Default gift names (and images, when stored) for NEW raffle sessions (stored in campaign_settings.default_gifts).
 // Existing sessions keep their own gift names.
 export default function DefaultGifts({ canOperate }) {
   const [rows, setRows] = useState(null);
@@ -31,7 +31,12 @@ export default function DefaultGifts({ canOperate }) {
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((r, i) => (
             <label key={r.gift_number} className="flex items-center gap-2 text-sm">
-              <span className="w-28 shrink-0 font-semibold">{r.gift_number === 1 ? 'Grand Prize (1)' : `Gift No. ${r.gift_number}`}</span>
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-ocean/10 bg-sky/40" data-testid={`default-gift-image-${r.gift_number}`}>
+                {r.gift_image_url
+                  ? <img src={r.gift_image_url} alt={`Gift No. ${r.gift_number}: ${r.gift_name}`} className="h-full w-full object-contain" loading="lazy" />
+                  : <Gift className="h-5 w-5 text-sea/50" aria-hidden="true" />}
+              </span>
+              <span className="w-24 shrink-0 font-semibold">{r.gift_number === 1 ? 'Grand Prize (1)' : `Gift No. ${r.gift_number}`}</span>
               <input className="input min-h-0 py-1.5" maxLength={120} value={r.gift_name} disabled={!canOperate} data-testid={`default-gift-${r.gift_number}`}
                      onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, gift_name: e.target.value } : x)))} />
             </label>

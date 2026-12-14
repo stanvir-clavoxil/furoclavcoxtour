@@ -49,3 +49,6 @@ else echo "FAIL: idempotency race winners=$W"; exit 1; fi
 # ---- hotel room booking – NID module ----
 $P -d $DB -c "truncate public.rate_limits" >/dev/null
 $P -d $DB -f tests/30_hotel_nid_tests.sql 2>&1 | grep -E "PASS|ERROR|FAIL|assert" | sed 's/^psql:[^ ]* //'
+
+# ---- default gifts with images/details ----
+$P -d $DB -f tests/40_default_gifts_details_tests.sql 2>&1 | grep -E "PASS|ERROR|FAIL|assert" | sed 's/^psql:[^ ]* //'
